@@ -1,0 +1,87 @@
+---
+# =============================================================================
+# playbooks/install_windows.yml
+# Uses Candela's official windows_lf_setup.ps1 script to automate:
+# 1) Downloading and installing Java, Python, VNC, and LANforge Server v5.5.3
+# 2) Configuring Realm, Resource ID, and Cluster Manager IP
+# 3) Starting LANforge Server cleanly in Resource mode
+# =============================================================================
+- name: Install and Cluster LANforge Server on Windows Devices
+  hosts: windows_devices
+  gather_facts: false
+  serial: 0           # Parallel execution
+
+  tasks:
+
+    - name: "PREFLIGHT | Print device info"
+      debug:
+        msg: >
+          Installing LANforge v{{ lf_ver }} on {{ inventory_hostname }}
+          ({{ ansible_host }}) → Realm={{ lf_realm }}, Resource={{ lf_resource }}, Manager={{ mgr_ip }}
+
+    - name: "STEP 1 | Download official Candela windows_lf_setup.ps1"
+      win_shell: |
+        Set-ExecutionPolicy Bypass -Scope Process -Force
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        if (-not (Test-Path 'C:\LANforge-Install')) { New-Item -ItemType Directory -Path 'C:\LANforge-Install' -Force }
+
+        $scriptPath = 'C:\LANforge-Install\windows_lf_setup.ps1'
+        Write-Output "Downloading windows_lf_setup.ps1 from Candela..."
+        Invoke-WebRequest -Uri "https://www.candelatech.com/windows_lf_setup.ps1" -OutFile $scriptPath -UseBasicParsing
+        Write-Output "Downloaded windows_lf_setup.ps1 successfully."
+      register: script_download
+      timeout: 120
+
+    - name: "STEP 2 | Run windows_lf_setup.ps1 to install dependencies and cluster"
+      win_shell: |
+        Set-ExecutionPolicy Bypass -Scope Process -Force
+        Set-Location 'C:\LANforge-Install'
+
+        # Stop existing LANforge processes before setup
+        Stop-Process -Name btserver,genhelper,l4helper -Force -ErrorAction SilentlyContinue
+
+        Write-Output "Running windows_lf_setup.ps1..."
+        .\windows_lf_setup.ps1 -lfver "{{ lf_ver }}" -user_name "lanforge" -password "9090" -mode "Resource" -realm {{ lf_realm }} -clusterid "{{ mgr_ip }}"
+      register: setup_result
+      timeout: 1800
+
+    - name: "STEP 2 | Show setup output"
+      debug:
+        msg: "{{ setup_result.stdout_lines }}"
+
+    - name: "STEP 2.5 | Set LANforge_Auto_Run registry key and clear error prompt"
+      win_shell: |
+        New-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" -Name "LANforge_Auto_Run" -Value "C:\Program Files (x86)\LANforge-Server\serverctl.bat" -PropertyType String -Force | Out-Null
+        Remove-ItemProperty -Path "HKLM:\SOFTWARE\CandelaTechnologies\LANforge-Server" -Name Failed,Message,Code -ErrorAction SilentlyContinue | Out-Null
+      register: reg_fix
+      ignore_errors: true
+
+    - name: "STEP 3 | Verify LANforge btserver process status"
+      win_shell: |
+        Start-Sleep -Seconds 5
+        $p = Get-Process -Name "btserver" -ErrorAction SilentlyContinue
+        if ($p) { Write-Output "RUNNING: $($p.Id[0])" } else { Write-Output "NOT_RUNNING" }
+      register: lf_process
+
+    - name: "STEP 3 | Report process status"
+      debug:
+        msg: >
+          {% if 'RUNNING' in lf_process.stdout %}
+          ✅ LANforge btserver running on {{ inventory_hostname }}
+          {% else %}
+          ⚠️  LANforge btserver not running on {{ inventory_hostname }}
+          {% endif %}
+
+    - name: "STEP 4 | Verify ping to Manager"
+      win_shell: "Test-Connection -ComputerName {{ mgr_ip }} -Count 4 -Quiet"
+      register: ping_result
+      ignore_errors: true
+
+    - name: "STEP 4 | Report connectivity result"
+      debug:
+        msg: >
+          {% if ping_result.stdout | trim == 'True' %}
+          ✅ {{ inventory_hostname }} → Manager ({{ mgr_ip }}) reachable
+          {% else %}
+          ⚠️  {{ inventory_hostname }} → Cannot reach Manager ({{ mgr_ip }})
+          {% endif %}

@@ -1,0 +1,146 @@
+lanforge@ct521b-dad1:ansible $ ansible win-01 -i inventory.ini -m win_shell -a 'Set-ExecutionPolicy Bypass -Scope Process -Force; cd C:\LANforge-Install; .\windows_lf_setup.ps1 -lfver 5.5.3 -do_admin -password "lanforge" -mode "Resource" -realm 25 -clusterid 192.168.10.88'
+[WARNING]: Ansible is being run in a world writable directory (/home/lanforge/Desktop/sunil/ansible), ignoring it as an ansible.cfg source. For more information see
+https://docs.ansible.com/ansible/devel/reference_appendices/config.html#cfg-in-world-writable-dir
+win-01 | CHANGED | rc=0 >>
+Script relocated to C:\Users\lanforge\windows_lf_setup.ps1
+Relaunching in:
+  5...
+  4...
+  3...
+  2...
+  1...
+Transcript started, output file is C:\LANforge-Install\Logs\deployment-log-20260730-235107.txt
+LANforge-Install started on 07/30/2026 23:51:07
+Checking connectivity to www.candelatech.com
+www.candelatech.com resolved to 208.74.158.174
+Confirmed TCP connectivity to www.candelatech.com on port 80
+Calculated ID from IP: 46
+###### Performing required system configuration ######
+Disables system sleep, opens required ports in firewall, creates certification directory for 802.1x
+C:\ProgramData\LANforge\Certs already exists, skipping.
+Ok.
+
+Ok.
+
+Ok.
+
+
+Updated 2 rule(s).
+Ok.
+
+The operation completed successfully.
+The operation completed successfully.
+The operation completed successfully.
+The operation completed successfully.
+The operation completed successfully.
+Completed required system configuration
+
+
+###### PHASE 1: Initializing Profile Creation & Reboot ######
+  Saved: mode = Resource
+  Saved: lfver = 5.5.3
+  Saved: id = 46
+  Saved: clusterid = 192.168.10.88
+  Saved: realm = 25
+Registry hive flushed to disk successfully.
+Copied script to: C:\ProgramData\AutoLogin\windows_lf_setup.ps1
+Task 'LANforge_Log_Watcher' already exists. Skipping registration.
+Task 'PostReboot' already exists. Skipping registration.
+
+
+DevicePasswordLessBuildVersion : 0
+PSPath                         : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows 
+                                 NT\CurrentVersion\PasswordLess\Device
+PSParentPath                   : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows 
+                                 NT\CurrentVersion\PasswordLess
+PSChildName                    : Device
+PSDrive                        : HKLM
+PSProvider                     : Microsoft.PowerShell.Core\Registry
+
+Local Administrator autologin configured.
+Will autologin as: INTEROP_1\Administrator
+Registry flushed to disk successfully.
+Rebooting in 10 seconds...
+Rebooting in 9 seconds...
+Rebooting in 8 seconds...
+Rebooting in 7 seconds...
+Rebooting in 6 seconds...
+Rebooting in 5 seconds...
+Rebooting in 4 seconds...
+Rebooting in 3 seconds...
+Rebooting in 2 seconds...
+Rebooting in 1 seconds...
+
+
+
+lanforge@ct521b-dad1:ansible $ ansible win-02 -i inventory.ini -m win_shell -a 'Set-ExecutionPolicy Bypass -Scope Process -Force; cd C:\LANforge-Install; .\windows_lf_setup.ps1 -lfver 5.5.3 -do_admin -password "lanforge" -mode "Resource" -realm 25 -clusterid 192.168.10.88'
+[WARNING]: Ansible is being run in a world writable directory (/home/lanforge/Desktop/sunil/ansible), ignoring it as an ansible.cfg source. For more information see
+https://docs.ansible.com/ansible/devel/reference_appendices/config.html#cfg-in-world-writable-dir
+win-02 | CHANGED | rc=0 >>
+Script relocated to C:\Users\lanforge\windows_lf_setup.ps1
+Relaunching in:
+  5...
+  4...
+  3...
+  2...
+  1...
+Transcript started, output file is C:\LANforge-Install\Logs\deployment-log-20260730-235306.txt
+LANforge-Install started on 07/30/2026 23:53:06
+Checking connectivity to www.candelatech.com
+www.candelatech.com resolved to 208.74.158.174
+Confirmed TCP connectivity to www.candelatech.com on port 80
+Calculated ID from IP: 219
+###### Performing required system configuration ######
+Disables system sleep, opens required ports in firewall, creates certification directory for 802.1x
+C:\ProgramData\LANforge\Certs already exists, skipping.
+Ok.
+
+Ok.
+
+Ok.
+
+
+Updated 2 rule(s).
+Ok.
+
+The operation completed successfully.
+The operation completed successfully.
+Completed required system configuration
+
+
+###### PHASE 1: Initializing Profile Creation & Reboot ######
+  Saved: mode = Resource
+  Saved: lfver = 5.5.3
+  Saved: id = 219
+  Saved: clusterid = 192.168.10.88
+  Saved: realm = 25
+Registry hive flushed to disk successfully.
+Copied script to: C:\ProgramData\AutoLogin\windows_lf_setup.ps1
+Task 'LANforge_Log_Watcher' already exists. Skipping registration.
+Task 'PostReboot' already exists. Skipping registration.
+
+
+DevicePasswordLessBuildVersion : 0
+PSPath                         : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows 
+                                 NT\CurrentVersion\PasswordLess\Device
+PSParentPath                   : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows 
+                                 NT\CurrentVersion\PasswordLess
+PSChildName                    : Device
+PSDrive                        : HKLM
+PSProvider                     : Microsoft.PowerShell.Core\Registry
+
+Local Administrator autologin configured.
+Will autologin as: DESKTOP-V04LSQ8\Administrator
+Registry flushed to disk successfully.
+Rebooting in 10 seconds...
+Rebooting in 9 seconds...
+Rebooting in 8 seconds...
+Rebooting in 7 seconds...
+Rebooting in 6 seconds...
+Rebooting in 5 seconds...
+Rebooting in 4 seconds...
+Rebooting in 3 seconds...
+Rebooting in 2 seconds...
+Rebooting in 1 seconds...
+
+

@@ -1,0 +1,456 @@
+"""
+Configuration Page Object.
+
+Ported completely & accurately from Interop_Automation:
+  - device_manager_page.py (OS filter hover, Select All, Device Card parsing)
+  - tools_menu_page.py (Wrench icon, OS menu containers)
+  - configure_wifi_page.py (Upstream #mgr_ip, SSID #ssidcc, Encryption #encryptioncc, Password #passwordcc)
+  - configure_wifi_test.py (90s post-config wait, validation collecting results)
+  - desktop_validator.py & android_validator.py (UI validation for status, green wifi icon, valid IP, expected SSID)
+"""
+import time
+import re
+import json
+import ipaddress
+from typing import List, Dict, Any
+from playwright.sync_api import Page, expect
+from pages.base_page import BasePage
+from utils.config import Config
+
+
+IP_REGEX = re.compile(r"\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b")
+
+
+class ConfigurationPage(BasePage):
+
+    # ── Selectors ─────────────────────────────────────────────────────────────
+    FILTER_ICON     = "#filterIconos"
+    OS_DROPDOWN     = "#drop_down"
+    SELECT_ALL      = "#select_all"
+    TOTAL_SELECTED  = "#AND"
+
+    WRENCH_ICON     = "#tool"
+    OS_MENU_MAP = {
+        "Android": "#boxx",
+        "Windows": "#windows_box",
+        "Linux":   "#linux_box",
+        "Mac":     "#ios_box",
+        "Iphone":  "#ios_box",
+    }
+
+    CONFIGURE_MODAL   = "#configure_modal"
+    UPSTREAM_SELECT   = "#mgr_ip"
+    SSID_INPUT        = "#ssidcc"
+    ENCRYPTION_SELECT = "#encryptioncc"
+    PASSWORD_INPUT    = "#passwordcc"
+    CONFIGURE_BUTTON  = "#configure_wifi"
+
+    ENCRYPTION_MAP = {
+        "open":         "open",
+        "owe":          "owe",
+        "owe-advanced": "owe-advanced",
+        "wpa":          "psk",
+        "wpa2":         "psk2",
+        "wpa3":         "psk3",
+        "wpa2/wpa3":    "psk2/psk3",
+        "psk":          "psk",
+        "psk2":         "psk2",
+        "psk3":         "psk3",
+        "psk2/psk3":    "psk2/psk3",
+    }
+
+    def __init__(self, page: Page):
+        super().__init__(page)
+
+    # ── OS Filter ─────────────────────────────────────────────────────────────
+
+    def select_os_filter(self, os_name: str):
+        """Hover on filter icon and click OS name in dropdown."""
+        if os_name == "All Devices":
+            print("[INFO] OS Filter Applied: All Devices")
+            return
+
+        self.page.locator(self.FILTER_ICON).hover()
+        dropdown = self.page.locator(self.OS_DROPDOWN).filter(
+            has=self.page.get_by_text("Android", exact=True)
+        )
+        expect(dropdown).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
+
+        dropdown.get_by_text(os_name, exact=True).click()
+        self.page.wait_for_load_state("networkidle")
+        print(f"[INFO] OS Filter Applied: {os_name}")
+
+    # ── Select All ────────────────────────────────────────────────────────────
+
+    def select_all(self):
+        """Click Select All."""
+        self.page.locator(self.SELECT_ALL).click(force=True)
+        print("[INFO] Selected all devices.")
+
+    # ── Tools Menu ────────────────────────────────────────────────────────────
+
+    def open_tools_menu(self, os_type: str):
+        """Click visible wrench icon and wait for OS menu container."""
+        wrench_icons = self.page.locator(self.WRENCH_ICON)
+        clicked = False
+        for i in range(wrench_icons.count()):
+            icon = wrench_icons.nth(i)
+            if icon.is_visible():
+                icon.scroll_into_view_if_needed()
+                expect(icon).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
+                icon.click(force=True)
+                clicked = True
+                break
+
+        if not clicked:
+            raise RuntimeError("Unable to locate a visible Tools menu icon.")
+
+        if os_type == "All Devices":
+            for selector in ["#boxx", "#windows_box", "#linux_box", "#ios_box"]:
+                menu = self.page.locator(selector)
+                if menu.count() > 0 and menu.first.is_visible():
+                    print(f"[INFO] Tools Menu opened for: All Devices (found {selector})")
+                    return menu.first
+            # Default fallback
+            menu_selector = "#boxx"
+        else:
+            menu_selector = self.OS_MENU_MAP.get(os_type, "#boxx")
+
+        menu = self.page.locator(menu_selector)
+        expect(menu).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
+        print(f"[INFO] Tools Menu opened for: {os_type}")
+        return menu
+
+    def click_configure_wifi_option(self, menu):
+        """Click 'Configure Wi-Fi' inside the OS tools menu."""
+        btn = menu.get_by_role("button", name="Configure Wi-Fi", exact=True)
+        expect(btn).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
+        btn.click(force=True)
+
+        expect(self.page.locator(self.CONFIGURE_MODAL)).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
+        print("[INFO] Configure Wi-Fi modal opened.")
+
+    # ── Configure Wi-Fi Form ──────────────────────────────────────────────────
+
+    def fill_configure_modal(self, ssid: str, security: str, password: str, upstream: str = None):
+        """Fill upstream, SSID, encryption, and password in Configure Wi-Fi modal."""
+        upstream = upstream or Config.UPSTREAM
+        if upstream:
+            self.page.evaluate(
+                """([selector, requested]) => {
+                    const select = document.querySelector(selector);
+                    if (!select) throw new Error(selector + ' not found');
+                    const options = [...select.options];
+                    const match = options.find(
+                        o => o.value.trim() === requested || o.text.trim() === requested
+                    );
+                    if (!match) throw new Error('Upstream option not found: ' + requested);
+                    select.value = match.value;
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                }""",
+                [self.UPSTREAM_SELECT, upstream],
+            )
+            print(f"[INFO] Upstream Selected: {upstream}")
+
+        # SSID
+        self.page.locator(self.SSID_INPUT).fill(ssid)
+
+        # Encryption
+        encryption_value = self.ENCRYPTION_MAP.get(security.lower(), security.lower())
+        self.page.evaluate(
+            """([selector, value]) => {
+                const select = document.querySelector(selector);
+                if (!select) throw new Error(selector + ' not found');
+                const options = [...select.options];
+                const match = options.find(o => o.value === value || o.text.trim() === value);
+                if (!match) throw new Error('Encryption option not found: ' + value);
+                select.value = match.value;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            }""",
+            [self.ENCRYPTION_SELECT, encryption_value],
+        )
+
+        # Password
+        if security.lower() not in ("open", "owe", "owe-advanced"):
+            self.page.locator(self.PASSWORD_INPUT).fill(password)
+
+        print(f"[INFO] Modal Filled: SSID='{ssid}', Security='{security}' ({encryption_value})")
+
+    def click_configure(self):
+        """Click Configure button and wait for modal to close."""
+        self.page.locator(self.CONFIGURE_BUTTON).click(force=True)
+        expect(self.page.locator(self.CONFIGURE_MODAL)).not_to_be_visible(timeout=60000)
+        print("[INFO] Configure Wi-Fi command submitted.")
+
+    # ── Robust UI Card Parser & Validation (matching desktop_validator/android_validator) ──
+
+    def _get_checkbox_json(self, card) -> dict:
+        """Parse hidden checkbox input JSON payload if present."""
+        try:
+            chk = card.locator("input.btn-check")
+            if chk.count() > 0:
+                val = chk.first.get_attribute("value") or ""
+                if val.startswith("{"):
+                    data = json.loads(val)
+                    if isinstance(data, dict):
+                        # The dict is keyed by device name, e.g. {"hp": {...}}
+                        first_key = next(iter(data))
+                        if isinstance(data[first_key], dict):
+                            return data[first_key]
+        except Exception:
+            pass
+        return {}
+
+    def _get_device_name(self, card) -> str:
+        """Extract device name from card."""
+        try:
+            span = card.locator("p span[title]")
+            if span.count() > 0:
+                return (span.first.text_content() or "").strip()
+            span = card.locator("p span")
+            if span.count() > 0:
+                return (span.first.text_content() or "").strip()
+        except Exception:
+            pass
+        return "Unknown Device"
+
+    def _get_displayed_status(self, card, card_json: dict) -> str:
+        """
+        Return 'Connected', 'Not Connected', or 'Down'.
+        Mirrors DesktopValidator.get_displayed_status
+        """
+        # 1. Check data-stat element
+        stat_rows = card.locator("[data-stat]")
+        if stat_rows.count() > 0:
+            text = (stat_rows.first.text_content() or "").lower()
+            if "not connected" in text:
+                return "Not Connected"
+            if "down" in text:
+                return "Down"
+            if "connected" in text:
+                return "Connected"
+
+        # 2. Check JSON station_up or down flag
+        if card_json:
+            if card_json.get("down"):
+                return "Down"
+            if card_json.get("station_up"):
+                return "Connected"
+
+        return "Not Connected"
+
+    def _has_green_wifi_icon(self, card) -> bool:
+        """Check if connected green Wi-Fi icon is displayed."""
+        icons = card.locator('i[data-zmdi][class*="wifi"], i.zmdi[class*="wifi"]')
+        for i in range(icons.count()):
+            icon = icons.nth(i)
+            if not icon.is_visible():
+                continue
+            style = (icon.get_attribute("style") or "").lower()
+            class_name = (icon.get_attribute("class") or "").lower()
+
+            if "zmdi-wifi-outline" in class_name or "zmdi-wifi-off" in class_name:
+                continue
+            if "green" in style or "zmdi-wifi" in class_name.split():
+                return True
+        return False
+
+    def _get_displayed_ip(self, card, card_json: dict) -> str:
+        """
+        Extract Wi-Fi IPv4 address displayed on card [data-stat] or hidden JSON.
+        Mirrors DesktopValidator.get_displayed_ip & AndroidValidator.get_displayed_ip
+        """
+        # 1. Check data-stat element (title attribute or text content)
+        stat_rows = card.locator("[data-stat]")
+        for i in range(stat_rows.count()):
+            row = stat_rows.nth(i)
+            # Check title attribute first (e.g. <span title="192.168.1.74">)
+            title = (row.get_attribute("title") or "").strip()
+            if title and IP_REGEX.fullmatch(title) and title != "0.0.0.0":
+                return title
+
+            span = row.locator("span")
+            if span.count() > 0:
+                span_title = (span.first.get_attribute("title") or "").strip()
+                if span_title and IP_REGEX.fullmatch(span_title) and span_title != "0.0.0.0":
+                    return span_title
+
+            # Check text in data-stat (e.g. "Connected<br><i ...></i> 192.168.1.74")
+            text = (row.text_content() or "").strip()
+            matches = IP_REGEX.findall(text)
+            for addr in matches:
+                if addr != "0.0.0.0":
+                    return addr
+
+        # 2. Check JSON payload wifi_ip attribute
+        if card_json and card_json.get("wifi_ip"):
+            wifi_ip = str(card_json["wifi_ip"]).strip()
+            if IP_REGEX.fullmatch(wifi_ip) and wifi_ip != "0.0.0.0":
+                return wifi_ip
+
+        # 3. Check data-wifi fallback
+        rows = card.locator("[data-wifi]")
+        for i in range(rows.count()):
+            text = (rows.nth(i).text_content() or "").strip()
+            matches = IP_REGEX.findall(text)
+            for addr in matches:
+                if addr != "0.0.0.0":
+                    return addr
+
+        return ""
+
+    def _get_displayed_ssid(self, card, card_json: dict) -> str:
+        """
+        Extract SSID displayed on card [data-ssid] title/text or hidden JSON.
+        Mirrors DesktopValidator.get_displayed_ssid & AndroidValidator.get_displayed_ssid
+        """
+        # 1. Check data-ssid element
+        ssid_rows = card.locator("[data-ssid]")
+        for i in range(ssid_rows.count()):
+            row = ssid_rows.nth(i)
+            # title attribute has full untruncated SSID (e.g. title="Netgear_WAC510")
+            title = (row.get_attribute("title") or "").strip()
+            if title:
+                return title
+            text = (row.text_content() or "").strip()
+            if text:
+                return text
+
+        # 2. Check JSON payload ssid attribute
+        if card_json and card_json.get("ssid"):
+            return str(card_json["ssid"]).strip()
+
+        return ""
+
+    def validate_devices(self, expected_ssid: str) -> List[Dict[str, Any]]:
+        """
+        Collect UI validation results for all visible device cards.
+        Mirrors DesktopValidator.validate / AndroidValidator.validate & ValidatorManager.collect_results
+        """
+        cards = self.page.locator(".phone_card")
+        results = []
+        visible_count = cards.count()
+
+        for i in range(visible_count):
+            card = cards.nth(i)
+            if not card.is_visible():
+                continue
+
+            card_json = self._get_checkbox_json(card)
+            name = self._get_device_name(card)
+            displayed_status = self._get_displayed_status(card, card_json)
+            green_wifi = self._has_green_wifi_icon(card)
+            ip = self._get_displayed_ip(card, card_json)
+            ssid = self._get_displayed_ssid(card, card_json)
+
+            # Determine pass/fail & reason based on DesktopValidator / AndroidValidator rules
+            reason = ""
+            if displayed_status == "Down":
+                reason = "Device is Down."
+            elif displayed_status == "Not Connected" and not green_wifi:
+                reason = "Wi-Fi icon indicates device is not connected."
+            elif not ip:
+                reason = "No valid IP address displayed."
+            elif expected_ssid and ssid and ssid.lower() != "not connected" and expected_ssid.lower() != ssid.lower():
+                reason = f"Connected to '{ssid}' instead of '{expected_ssid}'."
+
+            # A device is considered Connected only if status is Connected/Green Wi-Fi, valid IP exists, and reason is empty
+            is_connected = (displayed_status == "Connected" or green_wifi) and bool(ip) and (not reason)
+            final_status = "Connected" if is_connected else displayed_status
+
+            results.append({
+                "name": name,
+                "status": final_status,
+                "ssid": ssid,
+                "ip": ip,
+                "reason": reason
+            })
+
+        return results
+
+    # ── High-Level End-to-End Orchestration ───────────────────────────────────
+
+    def apply_config_to_os(
+        self,
+        os_type: str,
+        ssid: str = None,
+        security: str = None,
+        password: str = None,
+        upstream: str = None,
+        wait_seconds: int = 90
+    ):
+        """
+        Complete end-to-end Configure Wi-Fi test:
+        Filter OS -> Select All -> Tools Menu -> Configure Wi-Fi Modal -> Submit -> Wait 90s -> Validate UI
+        """
+        ssid = ssid or Config.SSID
+        security = security or Config.SECURITY
+        password = password or Config.WIFI_PASSWORD
+        upstream = upstream or Config.UPSTREAM
+
+        print(f"\n==================================================")
+        print(f"   STARTING CONFIGURATION TEST ({os_type})")
+        print(f"==================================================")
+        print(f"Target OS   : {os_type}")
+        print(f"SSID        : {ssid}")
+        print(f"Security    : {security}")
+        print(f"Upstream IP : {upstream}")
+
+        # Step 1: Filter
+        self.select_os_filter(os_type)
+
+        # Step 2: Select All
+        self.select_all()
+
+        # Step 3 & 4: Open Tools Menu & Configure Wi-Fi Modal
+        menu = self.open_tools_menu(os_type)
+        self.click_configure_wifi_option(menu)
+
+        # Step 5: Fill Modal & Submit
+        self.fill_configure_modal(ssid, security, password, upstream)
+        self.click_configure()
+
+        # Step 6: Wait 90 seconds for devices to connect and acquire IP addresses
+        print(f"\n[INFO] Waiting {wait_seconds} seconds for clients to connect and receive IP addresses...")
+        time.sleep(wait_seconds)
+        print("[INFO] Wait complete. Running device validation...")
+
+        # Step 7: Validation
+        results = self.validate_devices(ssid)
+
+        connected_devices = [d for d in results if d["status"] == "Connected" and not d["reason"]]
+        failed_devices = [d for d in results if d["status"] != "Connected" or d["reason"]]
+
+        print(f"\n--------------------------------------------------")
+        print(f"   VALIDATION RESULTS FOR {os_type}")
+        print(f"--------------------------------------------------")
+        print(f"Total Devices Checked : {len(results)}")
+        print(f"Connected Devices     : {len(connected_devices)}")
+        print(f"Failed Devices        : {len(failed_devices)}")
+
+        for dev in results:
+            if dev["status"] == "Connected" and not dev["reason"]:
+                print(f"[PASS] Device '{dev['name']}' connected successfully! IP: {dev['ip']}, SSID: {dev['ssid']}")
+            else:
+                print(f"[FAIL] Device '{dev['name']}' failed connection! Status: {dev['status']}, Reason: {dev['reason']}")
+
+        # Failure assertion: If 0 devices connected out of non-zero devices, fail test
+        if len(results) > 0 and len(connected_devices) == 0:
+            raise AssertionError(
+                f"Wi-Fi Configuration failed! 0 out of {len(results)} {os_type} devices obtained IP address / connected within {wait_seconds}s."
+            )
+        elif len(results) == 0:
+            print(f"\n[WARNING] No visible device cards found for OS: {os_type}")
+        else:
+            print(f"\n[PASS] Wi-Fi Configuration verified ({len(connected_devices)}/{len(results)} connected).")
+
+    def apply_config_to_all(
+        self,
+        ssid: str = None,
+        security: str = None,
+        password: str = None,
+        upstream: str = None,
+        wait_seconds: int = 90
+    ):
+        """Apply Wi-Fi config to all devices without OS filter."""
+        self.apply_config_to_os("All Devices", ssid, security, password, upstream, wait_seconds)

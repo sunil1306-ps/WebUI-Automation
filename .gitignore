@@ -1,0 +1,23 @@
+# Environments & Auth
+.env
+auth_state.json
+venv/
+.venv/
+
+# Legacy / Deprecated Folders & Archives
+Interop_Automation/
+Interop_Automation.zip
+*.zip
+scratch/
+
+# Test Reports & Screenshots
+reports/
+screenshots/
+allure-results/
+.pytest_cache/
+
+# Python Cache & IDE
+__pycache__/
+*.pyc
+.idea/
+.vscode/

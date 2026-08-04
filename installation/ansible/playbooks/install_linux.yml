@@ -1,0 +1,126 @@
+---
+# =============================================================================
+# playbooks/install_linux.yml
+# Installs LANforge Server on all Ubuntu/Linux machines in parallel
+# =============================================================================
+- name: Install LANforge Server on Linux/Ubuntu Devices
+  hosts: linux_devices
+  gather_facts: true
+  become: true
+  serial: 0           # 0 = all hosts in parallel (change to e.g. 5 for batches)
+
+  tasks:
+
+    - name: "PREFLIGHT | Print device info"
+      debug:
+        msg: >
+          Installing LANforge v{{ lf_ver }} on {{ inventory_hostname }}
+          ({{ ansible_host }}) → Realm={{ lf_realm }}, Resource={{ lf_resource }}
+
+    # ── Step 1: Create lanforge user ─────────────────────────────────────────
+    - name: "STEP 1 | Create 'lanforge' user"
+      user:
+        name: lanforge
+        password: "{{ 'lanforge' | password_hash('sha512') }}"
+        shell: /bin/bash
+        create_home: true
+        state: present
+      become: true
+
+    # ── Step 2: Install dependencies ─────────────────────────────────────────
+    - name: "STEP 2 | Install required packages (curl, perl, tar, libnet1, libibverbs1)"
+      apt:
+        name:
+          - curl
+          - perl
+          - tar
+          - python3
+          - libnet1
+          - libibverbs1
+        state: present
+        update_cache: true
+      become: true
+
+    # ── Step 3: Copy the install script to the device ────────────────────────
+    - name: "STEP 3 | Copy install_linux.sh to device"
+      copy:
+        src: "{{ playbook_dir }}/../install_linux.sh"
+        dest: /tmp/install_linux.sh
+        mode: '0755'
+        force: yes
+
+    # ── Step 3.5: Copy libpci compatibility library ──────────────────────────
+    - name: "STEP 3.5 | Copy libpci.so.3 compatibility library to system path"
+      copy:
+        src: "{{ playbook_dir }}/../libpci.so.3"
+        dest: /lib/x86_64-linux-gnu/libpci.so.3
+        owner: root
+        group: root
+        mode: '0755'
+        force: yes
+      become: true
+
+    # ── Step 3.6: Create libpcap compatibility symlink ───────────────────────
+    - name: "STEP 3.6 | Create libpcap.so.1 compatibility symlink"
+      file:
+        src: /lib/x86_64-linux-gnu/libpcap.so.0.8
+        dest: /usr/lib/libpcap.so.1
+        state: link
+        force: yes
+      become: true
+
+    # ── Step 3.7: Create libcrypt compatibility symlink ──────────────────────
+    - name: "STEP 3.7 | Create libcrypt.so.2 compatibility symlink"
+      file:
+        src: /lib/x86_64-linux-gnu/libcrypt.so.1
+        dest: /usr/lib/libcrypt.so.2
+        state: link
+        force: yes
+      become: true
+
+    # ── Step 4: Execute the install script ───────────────────────────────────
+    - name: "STEP 4 | Run LANforge installation script"
+      shell: |
+        bash /tmp/install_linux.sh \
+          --lfver {{ lf_ver }} \
+          --realm {{ lf_realm }} \
+          --resource {{ lf_resource }} \
+          --mgr-ip {{ mgr_ip }} \
+          --mgr-dev {{ mgt_dev }}
+      become: true
+      register: install_result
+      timeout: 1800    # 30 min max
+
+    # ── Step 5: Show output ───────────────────────────────────────────────────
+    - name: "STEP 5 | Show install output"
+      debug:
+        msg: "{{ install_result.stdout_lines }}"
+
+    # ── Step 6: Verify LANforge service is running ───────────────────────────
+    - name: "STEP 6 | Verify LANforge server process is running"
+      ansible.builtin.shell: |
+        pgrep -f "btserver|lf_server|serverctl" || echo "NOT_RUNNING"
+      register: lf_process
+      become: true
+
+    - name: "STEP 6 | Assert LANforge is running"
+      ansible.builtin.assert:
+        that:
+          - "'NOT_RUNNING' not in lf_process.stdout"
+        fail_msg: "❌ LANforge process NOT found on {{ inventory_hostname }}. Check /home/lanforge/logs/"
+        success_msg: "✅ LANforge server process is running with PID {{ lf_process.stdout }} on {{ inventory_hostname }}!"
+
+    # ── Step 7: Verify ping to manager ───────────────────────────────────────
+    - name: "STEP 7 | Verify connectivity to LANforge Manager"
+      shell: "ping -c 4 {{ mgr_ip }}"
+      register: ping_result
+      ignore_errors: true
+
+    - name: "STEP 7 | Report connectivity result"
+      debug:
+        msg: >
+          {% if ping_result.rc == 0 %}
+          ✅ {{ inventory_hostname }} → Manager ({{ mgr_ip }}) is reachable
+          {% else %}
+          ⚠️  {{ inventory_hostname }} → Cannot ping Manager ({{ mgr_ip }}) — check network
+          {% endif %}

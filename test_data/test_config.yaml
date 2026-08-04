@@ -1,0 +1,93 @@
+# =============================================================================
+# test_config.yaml - Comprehensive Interop WebUI Handsfree Test Configuration
+# =============================================================================
+# Instructions:
+# Edit the parameters below for each test category before running tests.
+# Every test reads its parameters directly from this file automatically.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 1. Global WebUI & Infrastructure Configuration
+# -----------------------------------------------------------------------------
+webui:
+  base_url: "http://localhost:5454"      # Interop WebUI URL
+  username: "tester@lanforge.com"                          # WebUI Username
+  password: "lanforge"                               # WebUI Password
+
+lanforge:
+  ip: "100.110.123.80"                        # Manager IP address
+  port: "4001"                               # Manager CLI Port
+  realm: 25                                  # Target Realm ID
+
+# -----------------------------------------------------------------------------
+# 2. Setup & Clustering Verification Configuration (test_setup_installation.py)
+# -----------------------------------------------------------------------------
+setup_installation:
+  verify_clustered: true                     # Dynamically check for clustered devices in WebUI table
+
+
+# -----------------------------------------------------------------------------
+# 3. Device Upgrade Configuration (test_upgrade.py)
+# -----------------------------------------------------------------------------
+upgrade:
+  windows_target_version: "5.5.3"            # Target version for Windows upgrade
+  linux_target_version: "5.5.3"              # Target version for Linux upgrade
+  mac_target_version: "5.5.3"                # Target version for Mac upgrade
+
+# -----------------------------------------------------------------------------
+# 4. Wi-Fi Configuration Testcases (test_configuration.py)
+# -----------------------------------------------------------------------------
+configuration:
+  # Upstream Manager IP / Name shown in Configure Wi-Fi modal
+  upstream: "192.168.1.158"
+  
+  # Wi-Fi Credentials for WPA2 / Security Tests
+  ssid: "Netgear_WAC510"
+  security: "WPA2"                           # WPA2, WPA3, Open, OWE
+  password: "12345678"
+  
+  # Test iterations & timings
+  iterations: 1
+  inter_iteration_delay_sec: 10
+  post_config_connection_wait_sec: 90
+
+# -----------------------------------------------------------------------------
+# 5. Android Specific Controls (test_android_controls.py)
+# -----------------------------------------------------------------------------
+android_controls:
+  target_os: "Android"
+  app_version: "1.0.4"                       # App version string for Install App test
+  package_name: "com.candela.wecan"     # Package name for verification
+  screen_mirror_timeout_sec: 20              # Timeout waiting for screen mirror frame
+
+# -----------------------------------------------------------------------------
+# 6. General Device Controls (test_device_controls.py)
+# -----------------------------------------------------------------------------
+device_controls:
+  target_os: "All Devices"                   # Android, Windows, Linux, Mac, All Devices
+  action_timeout_sec: 30                     # Timeout for controls execution
+  post_action_stabilization_sec: 10          # Wait time after action trigger
+
+# -----------------------------------------------------------------------------
+# 7. Device Filter Configuration (test_filters.py)
+# -----------------------------------------------------------------------------
+filters:
+  target_os: "Android"                       # OS filter target
+  target_ssid: "Candela-WPA2-Test"           # SSID filter target
+  target_connectivity: "Connected"           # Connected / Disconnected
+  target_app_state: "Running"                # Running / Stopped
+
+# -----------------------------------------------------------------------------
+# 8. Logs & Diagnostic Verification Configuration (test_logs.py)
+# -----------------------------------------------------------------------------
+logs:
+  target_device_resource: "1.1"              # Resource ID for device specific logs
+  max_log_lines: 100
+
+# -----------------------------------------------------------------------------
+# 9. Pytest Execution Parameters
+# -----------------------------------------------------------------------------
+test_params:
+  headless: false                            # Set true for headless execution
+  slow_mo_ms: 100                            # Delay between actions for visual debugging
+  timeout_ms: 30000                          # Default selector timeout

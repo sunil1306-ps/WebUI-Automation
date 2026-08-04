@@ -1,0 +1,25 @@
+---
+# =============================================================================
+# playbooks/ping_all.yml
+# Verifies connectivity to Linux, Windows, and Mac devices simultaneously
+# =============================================================================
+- name: Verify Linux Connectivity
+  hosts: linux_devices
+  gather_facts: false
+  tasks:
+    - name: Ping Linux Laptop
+      ping:
+
+- name: Verify Windows Connectivity
+  hosts: windows_devices
+  gather_facts: false
+  tasks:
+    - name: Ping Windows Laptop
+      win_ping:
+
+- name: Verify macOS Connectivity
+  hosts: mac_devices
+  gather_facts: false
+  tasks:
+    - name: Ping macOS Laptop (Raw SSH)
+      raw: echo "pong"

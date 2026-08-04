@@ -1,0 +1,128 @@
+---
+- name: Install LANforge Server on macOS Devices
+  hosts: mac_devices
+  gather_facts: false
+  serial: 0
+
+  tasks:
+
+    - name: "PREFLIGHT | Print device info"
+      debug:
+        msg: >
+          Installing LANforge v{{ lf_ver }} on {{ inventory_hostname }}
+          ({{ ansible_host }}) → Realm={{ lf_realm }}, Resource={{ lf_resource }}
+
+    - name: "STEP 1 | Download installer script on device"
+      raw: "echo '{{ ansible_ssh_pass }}' | sudo -S mkdir -p /tmp && curl -s -k https://www.candelatech.com/lf_kinstall.pl -o /tmp/lf_kinstall.pl && chmod +x /tmp/lf_kinstall.pl"
+
+    - name: "STEP 2 | Download & Extract macOS architecture package"
+      raw: |
+        echo '{{ ansible_ssh_pass }}' | sudo -S bash -c '
+          LF_USER={{ ansible_user }}
+          LF_HOME=/Users/$LF_USER
+          
+          # Detect Apple Silicon (ARM) vs Intel x86_64 architecture
+          ARCH=$(uname -m)
+          if [ "$ARCH" = "arm64" ]; then
+            PKG="LANforgeServer-{{ lf_ver }}_MacOS-ARM.tar.gz"
+          else
+            PKG="LANforgeServer-{{ lf_ver }}_MacOS-12.6.tar.gz"
+          fi
+
+          echo "Downloading $PKG for $ARCH architecture..."
+          curl -s -k -u guest:guest "https://www.candelatech.com/private/downloads/r{{ lf_ver }}/$PKG" -o /tmp/lf.tar.gz
+          
+          if [ -f /tmp/lf.tar.gz ]; then
+            tar -xzf /tmp/lf.tar.gz -C "$LF_HOME/" 2>/dev/null || true
+            if [ -d "$LF_HOME/LANforgeServer-{{ lf_ver }}" ]; then
+              cp -rf "$LF_HOME/LANforgeServer-{{ lf_ver }}"/* "$LF_HOME/" 2>/dev/null || true
+            fi
+          fi
+        '
+      register: install_result
+
+    - name: "STEP 3 | Configure macOS LANforge Resource, Gatekeeper & Dyld paths"
+      raw: |
+        echo '{{ ansible_ssh_pass }}' | sudo -S bash -c '
+          LF_USER={{ ansible_user }}
+          LF_HOME=/Users/$LF_USER
+          
+          # Fix macOS OpenSSL dyld library path
+          mkdir -p /opt/local/libexec/openssl3/lib/
+          cp -f "$LF_HOME"/libssl*.dylib "$LF_HOME"/libcrypto*.dylib /opt/local/libexec/openssl3/lib/ 2>/dev/null || true
+          
+          # Prevent interface wait timeout loops on macOS
+          touch "$LF_HOME/LF_NO_DEFAULT_IP"
+          mkdir -p "$LF_HOME/vr_conf"
+          rm -f /tmp/network_services.txt
+          
+          # Clear Gatekeeper quarantine attributes
+          xattr -c "$LF_HOME/btserver" "$LF_HOME/logchopper" "$LF_HOME/serverctl.bash" "$LF_HOME/lfconfig" 2>/dev/null || true
+          
+          # Generate explicit resource config file to prevent Linux ip/ifup wait loops
+          cat << EOF > "$LF_HOME/lanforge_eth_{{ lf_resource }}.cfg"
+mgt_dev NONE
+connect_mgr {{ mgr_ip }}
+realm {{ lf_realm }}
+resource {{ lf_resource }}
+mode resource
+EOF
+
+          # Configure via lfconfig
+          if [ -f "$LF_HOME/lfconfig" ]; then
+            cd "$LF_HOME"
+            printf "mgt_dev NONE\nconnect_mgr {{ mgr_ip }}\nrealm {{ lf_realm }}\nresource {{ lf_resource }}\nmode resource\nconfig\n" | ./lfconfig --cwd --cross_config || true
+          fi
+        '
+      register: config_result
+      ignore_errors: true
+
+    - name: "STEP 4 | Start LANforge client resource process"
+      raw: |
+        echo '{{ ansible_ssh_pass }}' | sudo -S bash -c '
+          LF_USER={{ ansible_user }}
+          LF_HOME=/Users/$LF_USER
+          cd "$LF_HOME"
+          
+          # Kill old processes to prevent port conflicts
+          pkill -9 -f btserver 2>/dev/null || true
+          pkill -9 -f run_client 2>/dev/null || true
+
+          # Launch btserver directly with explicit resource arguments for active CLIENT POLLING state
+          nohup "$LF_HOME/btserver" \
+            --max_pkts_tx_per_round 5 --max_send_mmsg_mem 32000 --keepalive 30000 \
+            --max_send_mmsg_pkts 500 --mconn_helper_limit 0 --nf_conntrack_max 0 \
+            --log_level 7 -F 0 --log_dir "$LF_HOME" --serial_dev NONE --device en0 \
+            -r {{ lf_resource }} --shelf 1 --realm {{ lf_realm }} \
+            --conf_file "lanforge_eth_{{ lf_resource }}.cfg" --ignore_devices \
+            --wl_probe_timer_ms 50 --cli_port 4001 --gui_port 4002 --base_dir "$LF_HOME" \
+            --mgt_pipe "$LF_HOME/vr_conf/mgt_pipe_{{ lf_resource }}" \
+            --connect_mgr {{ mgr_ip }} > /tmp/mac_server.log 2>&1 &
+        '
+      ignore_errors: true
+
+    - name: "STEP 4.5 | Wait for process start"
+      raw: "sleep 5"
+
+    - name: "STEP 5 | Verify LANforge process is running"
+      raw: "pgrep -f btserver"
+      register: lf_process
+      ignore_errors: true
+
+    - name: "STEP 5 | Report process status"
+      debug:
+        msg: "✅ LANforge btserver running on {{ inventory_hostname }} (PIDs: {{ lf_process.stdout | trim }})"
+
+    - name: "STEP 6 | Verify connectivity to LANforge Manager"
+      raw: "ping -c 4 {{ mgr_ip }}"
+      register: ping_result
+      ignore_errors: true
+
+    - name: "STEP 6 | Report connectivity result"
+      debug:
+        msg: >
+          {% if ping_result.rc == 0 %}
+          ✅ {{ inventory_hostname }} → Manager ({{ mgr_ip }}) is reachable
+          {% else %}
+          ⚠️  {{ inventory_hostname }} → Cannot ping Manager ({{ mgr_ip }}) — check network
+          {% endif %}

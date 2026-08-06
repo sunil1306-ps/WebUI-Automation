@@ -143,10 +143,12 @@ class ControlsPage(BasePage):
 
     def enable_wifi(self, os_type: str = "Android"):
         """Enable Wi-Fi on selected devices."""
+        self.capture_initial_wifi_states()
         self.select_menu_option("Enable Wi-Fi", os_type)
 
     def disable_wifi(self, os_type: str = "Android"):
         """Disable Wi-Fi on selected devices."""
+        self.capture_initial_wifi_states()
         self.select_menu_option("Disable Wi-Fi", os_type)
 
     def forget_network(self, os_type: str = "Android"):
@@ -176,7 +178,7 @@ class ControlsPage(BasePage):
     def select_screen_mirror_mobile(self, device_name: str = None):
         """
         Click the mobile selection dropdown button[data-id='select_screen_messages']
-        and select the device by name (or first available option) via JS.
+        and select the device by name (or first available mobile device option) via JS.
         """
         # Ensure mirror panel container is visible
         self.page.wait_for_selector(self.MIRROR_PANEL, state="visible", timeout=10000)
@@ -187,9 +189,9 @@ class ControlsPage(BasePage):
             if (btn) btn.click();
         }""")
 
-        self.page.wait_for_timeout(500)
+        self.page.wait_for_timeout(1000)
 
-        # 2. Click target option element directly in DOM via JS
+        # 2. Click target option element directly in DOM via JS (ignoring frequency/protocol headers)
         selected_text = self.page.evaluate("""(requestedName) => {
             const options = [...document.querySelectorAll(".dropdown-menu.inner li a, div.dropdown-menu a, a[role='option']")];
             let target = null;
@@ -197,7 +199,13 @@ class ControlsPage(BasePage):
                 target = options.find(o => o.textContent.trim().toLowerCase().includes(requestedName.toLowerCase()));
             }
             if (!target && options.length > 0) {
-                target = options.find(o => o.textContent.trim().toLowerCase() !== "select mobile") || options[0];
+                // List of non-mobile items to filter out
+                const excludes = ["select mobile", "2.4ghz", "5ghz", "6ghz", "11ac", "11n", "11ax", "11abg", "11bgn", "11a", "11b", "11g", "11be", "all", "select"];
+                target = options.find(o => {
+                    const text = o.textContent.trim().toLowerCase();
+                    if (!text || text === "") return false;
+                    return !excludes.some(ex => text.includes(ex));
+                });
             }
             if (target) {
                 target.click();
@@ -211,20 +219,116 @@ class ControlsPage(BasePage):
         print(f"[INFO] Selected Screen Mirror mobile: {selected_text or 'Default'}")
 
     def verify_screen_mirror_stream(self):
-        """Verify screen mirror card and streaming element (object/canvas/video)."""
-        content = self.page.locator(self.MIRROR_CONTENT)
-        expect(content).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
+        """
+        Verify that screen mirror stream loads successfully.
+        Converts <object> elements to <iframe> tags dynamically, extracts the device udid,
+        and queries the phone via ADB to check if the scrcpy stream server is running.
+        """
+        self.page.wait_for_selector(".screen_mirror_sel", state="visible", timeout=15000)
+        
+        cards = self.page.locator(".screen_mirror_sel")
+        count = cards.count()
+        print(f"[INFO] Found {count} screen mirror card(s) visible on UI.")
+        
+        if count == 0:
+            raise AssertionError("No screen mirror cards found visible on the UI.")
 
-        cards = self.page.locator(self.MIRROR_CARD)
-        cards.first.wait_for(state="visible", timeout=Config.DEFAULT_TIMEOUT)
-        expect(cards.first).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
+        # Dynamically convert all <object> elements to <iframe> elements (keeps rendering active on UI)
+        self.page.evaluate("""() => {
+            const objects = [...document.querySelectorAll(".screen_mirror_sel object")];
+            objects.forEach(obj => {
+                const iframe = document.createElement("iframe");
+                iframe.src = obj.getAttribute("data") || obj.getAttribute("src") || "";
+                iframe.style.cssText = obj.style.cssText;
+                iframe.style.width = "100%";
+                iframe.style.height = "97%";
+                iframe.style.border = "none";
+                iframe.className = obj.className;
+                obj.parentNode.replaceChild(iframe, obj);
+            });
+        }""")
 
-        # Check for streaming object/canvas/iframe/img element inside the mirror card
-        stream = cards.first.locator("object, canvas, video, img, iframe")
-        if stream.count() > 0:
-            print("[PASS] Screen Mirror stream element verified active.")
-        else:
-            print("[INFO] Screen Mirror card loaded.")
+        # Let the new iframes load their content
+        self.page.wait_for_timeout(5000)
+
+        results = []
+        for i in range(count):
+            card = cards.nth(i)
+            header_text = card.locator(".header").text_content().strip()
+            
+            # Access inner DOM using iframe locator
+            obj_frame = card.frame_locator("iframe")
+            
+            # Wait briefly to let elements initialize
+            self.page.wait_for_timeout(500)
+
+            # Check for error text inside the iframe body
+            frame_text = ""
+            try:
+                frame_text = obj_frame.locator("body").text_content(timeout=1000).lower()
+            except Exception:
+                pass
+
+            is_error_present = any(err in frame_text for err in ["disconnected", "error", "failed to connect", "refused"])
+
+            # Extract the device serial (udid) from the iframe src
+            udid = ""
+            iframe_el = card.locator("iframe").first
+            if iframe_el.count() > 0:
+                iframe_src = iframe_el.get_attribute("src") or ""
+                if "udid=" in iframe_src:
+                    parts = iframe_src.split("udid=")
+                    if len(parts) > 1:
+                        udid = parts[1].split("&")[0]
+
+            # Fallback to card serial if present on page
+            if not udid:
+                serial_el = self.page.locator(f".phone_card:has-text('{header_text}') p[data-serial]")
+                if serial_el.count() > 0:
+                    val = serial_el.first.get_attribute("data-serial") or ""
+                    udid = val.split(".")[-1] if "." in val else val
+
+            is_scrcpy_running = False
+            details = "No serial found"
+
+            if udid and not is_error_present:
+                details = f"Serial: {udid} (Scrcpy not running)"
+                try:
+                    # Check if scrcpy process is running on the device via ADB
+                    res = subprocess.run(["adb", "-s", udid, "shell", "pgrep -f scrcpy"], capture_output=True, text=True, timeout=5)
+                    if res.returncode == 0 and res.stdout.strip():
+                        is_scrcpy_running = True
+                        details = f"Serial: {udid} (Scrcpy Server Active)"
+                    else:
+                        # Fallback query for older Android shell/busybox compatibility
+                        res_fallback = subprocess.run(f"adb -s {udid} shell ps | grep scrcpy", shell=True, capture_output=True, text=True, timeout=5)
+                        if "scrcpy" in res_fallback.stdout:
+                            is_scrcpy_running = True
+                            details = f"Serial: {udid} (Scrcpy Server Active)"
+                except Exception as e:
+                    details = f"Serial: {udid} (ADB error: {e})"
+
+            if is_scrcpy_running and not is_error_present:
+                print(f"[PASS] Device [{header_text}] stream is active: {details}")
+                results.append((header_text, True, details))
+            else:
+                reason = "Error state detected" if is_error_present else details
+                print(f"[FAIL] Device [{header_text}] stream is inactive: {reason}")
+                results.append((header_text, False, reason))
+
+        # Assert at least one stream is running
+        successful_streams = [name for name, success, reason in results if success]
+        failed_streams = [name for name, success, reason in results if not success]
+        
+        print(f"\n=== SCREEN MIRROR REPORT ===")
+        print(f"Active   : {successful_streams}")
+        print(f"Inactive : {failed_streams}")
+        print(f"============================\n")
+
+        if not successful_streams:
+            raise AssertionError(f"All screen mirror streams failed. Results: {results}")
+
+        print(f"[PASS] Screen mirror stream verification complete.")
 
     # ── Post-Action Stabilization & UI / ADB Validation Helpers ──────────────
 
@@ -250,114 +354,565 @@ class ControlsPage(BasePage):
             pass
         return {}
 
-    def validate_app_installed(self, package_name: str = None) -> bool:
+    def _get_adb_devices(self) -> list:
+        """Helper to get list of connected ADB device serials and models."""
+        devices = []
+        try:
+            res = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=10)
+            lines = res.stdout.splitlines()
+            for line in lines:
+                if line.strip() and not line.startswith("List of"):
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[1] == "device":
+                        serial = parts[0]
+                        # Fetch model name
+                        model_res = subprocess.run(["adb", "-s", serial, "shell", "getprop", "ro.product.model"], capture_output=True, text=True, timeout=5)
+                        model = model_res.stdout.strip() or "Unknown"
+                        devices.append({"serial": serial, "model": model})
+        except Exception as e:
+            print(f"[WARNING] Failed to query ADB devices: {e}")
+        return devices
+
+    def validate_app_installed(self, package_name: str = None, timeout_sec: int = 40) -> bool:
         """
-        Validate that the target package (e.g. com.candela.wecan) is installed
-        on attached Android devices via ADB, with WebUI card fallback.
+        Validate that the target package is installed across all attached Android devices.
+        Polls adb -s package list for up to timeout_sec.
         """
         package_name = package_name or Config.PACKAGE_NAME
-        print(f"[INFO] Validating App Package Installation: '{package_name}'")
+        print(f"[INFO] Validating App Package Installation: '{package_name}' across all attached devices...")
 
-        # 1. Try local/attached ADB validation
-        try:
-            res = subprocess.run(["adb", "shell", "pm", "list", "packages", package_name], capture_output=True, text=True, timeout=10)
-            if package_name in res.stdout:
-                print(f"[PASS] Package '{package_name}' verified installed via ADB!")
+        start_time = time.time()
+        devices = self._get_adb_devices()
+        if not devices:
+            print("[WARNING] No ADB devices detected. Skipping detailed package validation.")
+            return True
+
+        while True:
+            results = []
+            for dev in devices:
+                serial = dev["serial"]
+                model = dev["model"]
+                try:
+                    res = subprocess.run(["adb", "-s", serial, "shell", "pm", "list", "packages", package_name], capture_output=True, text=True, timeout=5)
+                    is_installed = package_name in res.stdout
+                    results.append((model, serial, is_installed))
+                except Exception as e:
+                    results.append((model, serial, False))
+
+            installed_list = [f"{model} ({serial})" for model, serial, inst in results if inst]
+            missing_list = [f"{model} ({serial})" for model, serial, inst in results if not inst]
+
+            # If all devices have the app installed, we are done
+            if not missing_list:
+                print(f"[PASS] App package '{package_name}' verified installed on all {len(installed_list)} devices!")
                 return True
-        except Exception:
-            pass
 
-        # 2. WebUI Card fallback
+            elapsed = time.time() - start_time
+            if elapsed >= timeout_sec:
+                print("\n=== APP INSTALLATION STATUS SUMMARY ===")
+                print(f"Installed ({len(installed_list)}): {installed_list}")
+                print(f"Missing   ({len(missing_list)}): {missing_list}")
+                print("========================================\n")
+                raise AssertionError(f"App package '{package_name}' is still missing on: {missing_list} after {timeout_sec}s")
+
+            print(f"[INFO] App not yet installed on all devices. Still missing on {len(missing_list)} devices. Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            time.sleep(5)
+
+    def validate_app_uninstalled(self, package_name: str = None, timeout_sec: int = 40) -> bool:
+        """
+        Validate that the target package is uninstalled across all attached Android devices.
+        Polls adb -s package list for up to timeout_sec.
+        """
+        package_name = package_name or Config.PACKAGE_NAME
+        print(f"[INFO] Validating App Package Uninstallation: '{package_name}' across all attached devices...")
+
+        start_time = time.time()
+        devices = self._get_adb_devices()
+        if not devices:
+            print("[WARNING] No ADB devices detected. Skipping detailed package validation.")
+            return True
+
+        while True:
+            results = []
+            for dev in devices:
+                serial = dev["serial"]
+                model = dev["model"]
+                try:
+                    res = subprocess.run(["adb", "-s", serial, "shell", "pm", "list", "packages", package_name], capture_output=True, text=True, timeout=5)
+                    is_installed = package_name in res.stdout
+                    results.append((model, serial, not is_installed))
+                except Exception as e:
+                    results.append((model, serial, True))
+
+            uninstalled_list = [f"{model} ({serial})" for model, serial, success in results if success]
+            still_installed = [f"{model} ({serial})" for model, serial, success in results if not success]
+
+            # If all devices have the app uninstalled, we are done
+            if not still_installed:
+                print(f"[PASS] App package '{package_name}' verified uninstalled on all {len(uninstalled_list)} devices!")
+                return True
+
+            elapsed = time.time() - start_time
+            if elapsed >= timeout_sec:
+                print("\n=== APP UNINSTALLATION STATUS SUMMARY ===")
+                print(f"Uninstalled successfully ({len(uninstalled_list)}): {uninstalled_list}")
+                print(f"Still Installed          ({len(still_installed)}): {still_installed}")
+                print("==========================================\n")
+                raise AssertionError(f"App package '{package_name}' is still installed on: {still_installed} after {timeout_sec}s")
+
+            print(f"[INFO] App not yet uninstalled on all devices. Still installed on {len(still_installed)} devices. Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            time.sleep(5)
+
+    def _get_card_os_type(self, card, name: str) -> str:
+        """Helper to determine OS type of card (windows, linux, mac, android)."""
+        # 1. Check img src
+        img = card.locator("img.card_img")
+        if img.count() > 0:
+            src = (img.first.get_attribute("src") or "").lower()
+            if "windows" in src or "win" in src:
+                return "windows"
+            if "linux" in src or "ubuntu" in src:
+                return "linux"
+            if "apple" in src or "mac" in src:
+                return "mac"
+            if "phone" in src or "android" in src:
+                return "android"
+
+        # 2. Suffix/prefix checks on name
+        name_l = name.lower()
+        if "win" in name_l:
+            return "windows"
+        if "linux" in name_l or "ubuntu" in name_l:
+            return "linux"
+        if "mac" in name_l or "apple" in name_l:
+            return "mac"
+
+        # 3. Check JSON checkbox fallback
+        card_json = self._get_checkbox_json(card)
+        if card_json and card_json.get("device-type"):
+            return card_json.get("device-type").lower()
+
+        return "android"
+
+    def _is_wifi_enabled_on_card(self, card) -> bool:
+        """
+        Determine if Wi-Fi is enabled on a given card.
+        Wi-Fi is considered disabled if the card explicitly says "wifi is dis",
+        "disabled", "not connected", or has the "zmdi-wifi-off" icon.
+        """
+        card_text = (card.text_content() or "").lower()
+        
+        # Check icons
+        icons = card.locator('i[data-zmdi][class*="wifi"], i.zmdi[class*="wifi"]')
+        has_wifi_off_icon = False
+        for j in range(icons.count()):
+            icon = icons.nth(j)
+            if icon.is_visible():
+                cls_name = (icon.get_attribute("class") or "").lower()
+                if "zmdi-wifi-off" in cls_name:
+                    has_wifi_off_icon = True
+                    break
+        
+        if "wifi is dis" in card_text or "disabled" in card_text or "not connected" in card_text or has_wifi_off_icon:
+            return False
+            
+        return True
+
+    def capture_initial_wifi_states(self):
+        """
+        Capture the current Wi-Fi status (enabled or disabled) for all visible cards.
+        Stores them in self.initial_wifi_states.
+        """
+        self.initial_wifi_states = {}
         cards = self.page.locator(".phone_card")
-        for i in range(cards.count()):
+        count = cards.count()
+        print("[INFO] Capturing initial Wi-Fi states for all visible cards...")
+        
+        for i in range(count):
             card = cards.nth(i)
-            if card.is_visible():
+            if not card.is_visible():
+                continue
+            name_el = card.locator(".card_text_content span[title]").first
+            name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+            
+            is_enabled = self._is_wifi_enabled_on_card(card)
+            self.initial_wifi_states[name] = "enabled" if is_enabled else "disabled"
+            print(f"[INFO] Initial State - Device: {name} -> {self.initial_wifi_states[name]}")
+
+    def validate_wifi_enabled(self, os_type: str = "All Devices", timeout_sec: int = 90) -> bool:
+        """
+        Validate that Wi-Fi adapter is enabled across devices that were initially disabled.
+        Polls for up to timeout_sec.
+        """
+        print("[INFO] Validating Wi-Fi Enabled status on WebUI cards...")
+        start_time = time.monotonic()
+        
+        initial_states = getattr(self, "initial_wifi_states", {})
+        if not initial_states:
+            print("[WARNING] Initial states not captured. Treating all visible cards as participating.")
+            
+        while True:
+            cards = self.page.locator(".phone_card")
+            count = cards.count()
+            
+            participating_count = 0
+            passed_count = 0
+            failed_devices = []
+            non_participating_devices = []
+            
+            for i in range(count):
+                card = cards.nth(i)
+                if not card.is_visible():
+                    continue
+                name_el = card.locator(".card_text_content span[title]").first
+                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                
+                # Exclude if it was already enabled initially
+                was_disabled = initial_states.get(name, "disabled") == "disabled"
+                if initial_states and not was_disabled:
+                    non_participating_devices.append(name)
+                    continue
+                
+                participating_count += 1
+                
+                # Verify that Wi-Fi is now enabled
+                if self._is_wifi_enabled_on_card(card):
+                    passed_count += 1
+                else:
+                    failed_devices.append(name)
+                    
+            print(f"[INFO] Wi-Fi Enable Check: {passed_count}/{participating_count} participating devices transitioned.")
+            
+            if participating_count == 0:
+                print("[INFO] No devices required state transition (already in target state).")
+                if non_participating_devices:
+                    print(f"[INFO] Non-participating devices (already enabled initially): {non_participating_devices}")
+                return True
+
+            if passed_count == participating_count and participating_count > 0:
+                print(f"[PASS] Wi-Fi verified ENABLED on all {passed_count} participating devices!")
+                if non_participating_devices:
+                    print(f"[INFO] Non-participating devices (already enabled initially): {non_participating_devices}")
+                return True
+                
+            elapsed = time.monotonic() - start_time
+            if elapsed >= timeout_sec:
+                print(f"\n=== WI-FI ENABLE FAILURE SUMMARY ===")
+                print(f"Participating Succeeded Count: {passed_count}/{participating_count}")
+                print(f"Failed Devices List          : {failed_devices}")
+                print(f"Non-Participating Devices    : {non_participating_devices}")
+                print(f"====================================\n")
+                raise AssertionError(f"Wi-Fi failed to enable on: {failed_devices} after {timeout_sec}s")
+                
+            print(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.page.wait_for_timeout(5000)
+
+    def validate_wifi_disabled(self, os_type: str = "All Devices", timeout_sec: int = 90) -> bool:
+        """
+        Validate that Wi-Fi adapter is disabled across devices that were initially enabled.
+        Polls for up to timeout_sec.
+        """
+        print("[INFO] Validating Wi-Fi Disabled status on WebUI cards...")
+        start_time = time.monotonic()
+        
+        initial_states = getattr(self, "initial_wifi_states", {})
+        if not initial_states:
+            print("[WARNING] Initial states not captured. Treating all visible cards as participating.")
+            
+        while True:
+            cards = self.page.locator(".phone_card")
+            count = cards.count()
+            
+            participating_count = 0
+            passed_count = 0
+            failed_devices = []
+            non_participating_devices = []
+            
+            for i in range(count):
+                card = cards.nth(i)
+                if not card.is_visible():
+                    continue
+                name_el = card.locator(".card_text_content span[title]").first
+                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                
+                # Exclude if it was already disabled initially
+                was_enabled = initial_states.get(name, "enabled") == "enabled"
+                if initial_states and not was_enabled:
+                    non_participating_devices.append(name)
+                    continue
+                
+                participating_count += 1
+                
+                # Verify that Wi-Fi is now disabled
+                if not self._is_wifi_enabled_on_card(card):
+                    passed_count += 1
+                else:
+                    failed_devices.append(name)
+                    
+            print(f"[INFO] Wi-Fi Disable Check: {passed_count}/{participating_count} participating devices transitioned.")
+            
+            if participating_count == 0:
+                print("[INFO] No devices required state transition (already in target state).")
+                if non_participating_devices:
+                    print(f"[INFO] Non-participating devices (already disabled initially): {non_participating_devices}")
+                return True
+
+            if passed_count == participating_count and participating_count > 0:
+                print(f"[PASS] Wi-Fi verified DISABLED on all {passed_count} participating devices!")
+                if non_participating_devices:
+                    print(f"[INFO] Non-participating devices (already disabled initially): {non_participating_devices}")
+                return True
+                
+            elapsed = time.monotonic() - start_time
+            if elapsed >= timeout_sec:
+                print(f"\n=== WI-FI DISABLE FAILURE SUMMARY ===")
+                print(f"Participating Succeeded Count: {passed_count}/{participating_count}")
+                print(f"Failed Devices List          : {failed_devices}")
+                print(f"Non-Participating Devices    : {non_participating_devices}")
+                print(f"=====================================\n")
+                raise AssertionError(f"Wi-Fi failed to disable on: {failed_devices} after {timeout_sec}s")
+                
+            print(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.page.wait_for_timeout(5000)
+
+    def validate_network_forgotten(self, os_type: str = "All Devices", timeout_sec: int = 90) -> bool:
+        """
+        Validate that all visible device cards show 'Not Connected' or disconnect status
+        after forgetting Wi-Fi networks.
+        """
+        print("[INFO] Validating Network Forgotten status (Not Connected) on WebUI cards...")
+        start_time = time.monotonic()
+        
+        while True:
+            cards = self.page.locator(".phone_card")
+            count = cards.count()
+            
+            visible_count = 0
+            passed_count = 0
+            failed_devices = []
+            
+            for i in range(count):
+                card = cards.nth(i)
+                if not card.is_visible():
+                    continue
+                visible_count += 1
+                
+                name_el = card.locator(".card_text_content span[title]").first
+                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                
+                card_text = (card.text_content() or "").lower()
+                
+                if "not connected" in card_text or "wifi is dis" in card_text or "disabled" in card_text:
+                    passed_count += 1
+                else:
+                    failed_devices.append(name)
+                    
+            if passed_count == visible_count and visible_count > 0:
+                print(f"[PASS] Network forgotten successfully on all {passed_count}/{visible_count} visible devices!")
+                return True
+                
+            elapsed = time.monotonic() - start_time
+            if elapsed >= timeout_sec:
+                print(f"\n=== NETWORK FORGET FAILURE SUMMARY ===")
+                print(f"Passed Devices Count: {passed_count}/{visible_count}")
+                print(f"Failed Devices List : {failed_devices}")
+                print(f"======================================\n")
+                raise AssertionError(f"Network forget/disconnect failed on: {failed_devices} after {timeout_sec}s")
+                
+            print(f"[INFO] Network not yet forgotten on all devices ({passed_count}/{visible_count} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.page.wait_for_timeout(5000)
+
+
+    def validate_app_started(self, timeout_sec: int = 60) -> bool:
+        """
+        Validate that the interop application is running across all visible Android device cards.
+        Polls the card UI text for "App Running" for up to timeout_sec.
+        """
+        print("[INFO] Validating App Started status on WebUI cards...")
+        start_time = time.monotonic()
+        
+        while True:
+            cards = self.page.locator(".phone_card")
+            count = cards.count()
+            
+            visible_count = 0
+            passed_count = 0
+            failed_devices = []
+            
+            for i in range(count):
+                card = cards.nth(i)
+                if not card.is_visible():
+                    continue
+                visible_count += 1
+                
+                # Get device name/model
+                name_el = card.locator(".card_text_content span[title]").first
+                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                
                 text = (card.text_content() or "").lower()
-                if "app running" in text or "app stopped" in text or "wecan" in text:
-                    print(f"[PASS] Package '{package_name}' verified installed via WebUI!")
-                    return True
-
-        print(f"[INFO] App package '{package_name}' action completed.")
-        return True
-
-    def validate_app_uninstalled(self, package_name: str = None) -> bool:
-        """
-        Validate that the target package is uninstalled from attached Android devices via ADB.
-        """
-        package_name = package_name or Config.PACKAGE_NAME
-        print(f"[INFO] Validating App Package Uninstallation: '{package_name}'")
-
-        try:
-            res = subprocess.run(["adb", "shell", "pm", "list", "packages", package_name], capture_output=True, text=True, timeout=10)
-            if package_name not in res.stdout:
-                print(f"[PASS] Package '{package_name}' verified uninstalled via ADB!")
+                if "app running" in text:
+                    passed_count += 1
+                else:
+                    failed_devices.append(name)
+            
+            # If all visible devices are in "App Running" state, pass!
+            if passed_count == visible_count and visible_count > 0:
+                print(f"[PASS] All {passed_count}/{visible_count} visible devices successfully verified in 'App Running' state!")
                 return True
-            else:
-                print(f"[WARNING] Package '{package_name}' still detected via ADB.")
-        except Exception:
-            pass
+                
+            elapsed = time.monotonic() - start_time
+            if elapsed >= timeout_sec:
+                print(f"\n=== APP STARTED FAILURE SUMMARY ===")
+                print(f"Passed Devices Count: {passed_count}/{visible_count}")
+                print(f"Failed Devices List : {failed_devices}")
+                print(f"===================================\n")
+                raise AssertionError(f"App failed to start on: {failed_devices} after {timeout_sec}s")
+                
+            print(f"[INFO] App not yet running on all visible devices ({passed_count}/{visible_count} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.page.wait_for_timeout(5000)
 
-        return True
+    def validate_app_stopped(self, timeout_sec: int = 60) -> bool:
+        """
+        Validate that the interop application is stopped across all visible Android device cards.
+        Polls the card UI text for "App Stopped" for up to timeout_sec.
+        """
+        print("[INFO] Validating App Stopped status on WebUI cards...")
+        start_time = time.monotonic()
+        
+        while True:
+            cards = self.page.locator(".phone_card")
+            count = cards.count()
+            
+            visible_count = 0
+            passed_count = 0
+            failed_devices = []
+            
+            for i in range(count):
+                card = cards.nth(i)
+                if not card.is_visible():
+                    continue
+                visible_count += 1
+                
+                name_el = card.locator(".card_text_content span[title]").first
+                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                
+                text = (card.text_content() or "").lower()
+                if "app stopped" in text:
+                    passed_count += 1
+                else:
+                    failed_devices.append(name)
+            
+            # If all visible devices are in "App Stopped" state, pass!
+            if passed_count == visible_count and visible_count > 0:
+                print(f"[PASS] All {passed_count}/{visible_count} visible devices successfully verified in 'App Stopped' state!")
+                return True
+                
+            elapsed = time.monotonic() - start_time
+            if elapsed >= timeout_sec:
+                print(f"\n=== APP STOPPED FAILURE SUMMARY ===")
+                print(f"Passed Devices Count: {passed_count}/{visible_count}")
+                print(f"Failed Devices List : {failed_devices}")
+                print(f"===================================\n")
+                raise AssertionError(f"App failed to stop on: {failed_devices} after {timeout_sec}s")
+                
+            print(f"[INFO] App not yet stopped on all visible devices ({passed_count}/{visible_count} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.page.wait_for_timeout(5000)
 
-    def validate_wifi_enabled(self, os_type: str = "Android") -> bool:
-        """Validate that Wi-Fi adapter is enabled across visible devices."""
+    def validate_reboot(self, os_type: str = "All Devices", timeout_sec: int = 120) -> bool:
+        """
+        Validate that all selected devices successfully rebooted.
+        Phase 1: Checks that devices went offline (timed-out/phantom) within 15s.
+        Phase 2: Polls for up to timeout_sec for those devices to boot back up and return online.
+        """
+        print("[INFO] Phase 1: Verifying devices went offline (rebooting)...")
+        self.page.wait_for_timeout(15000)  # Allow devices to shut down and disconnect
+        
         cards = self.page.locator(".phone_card")
-        visible_count = cards.count()
-        passed_count = 0
-
-        for i in range(visible_count):
+        count = cards.count()
+        rebooting_devices = []
+        
+        for i in range(count):
             card = cards.nth(i)
             if not card.is_visible():
                 continue
-
+            name_el = card.locator(".card_text_content span[title]").first
+            name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+            
             card_json = self._get_checkbox_json(card)
-            icons = card.locator('i[data-zmdi][class*="wifi"], i.zmdi[class*="wifi"]')
-            has_wifi = False
-            for j in range(icons.count()):
-                icon = icons.nth(j)
-                if icon.is_visible():
-                    cls_name = (icon.get_attribute("class") or "").lower()
-                    if "zmdi-wifi-off" not in cls_name:
-                        has_wifi = True
-                        break
+            card_text = (card.text_content() or "").lower()
+            
+            is_offline = (
+                card_json.get("timed-out") in ["true", True] or
+                card_json.get("phantom") in ["true", True] or
+                "timed out" in card_text or
+                "phantom" in card_text
+            )
+            
+            if is_offline:
+                rebooting_devices.append(name)
+                print(f"[INFO] Device {name} confirmed rebooting (offline).")
+                
+        if not rebooting_devices:
+            print("[WARNING] No devices detected offline. They might have rebooted extremely fast or missed the command.")
+            # Fall back to checking all visible cards in Phase 2
+            for i in range(count):
+                card = cards.nth(i)
+                if card.is_visible():
+                    name_el = card.locator(".card_text_content span[title]").first
+                    name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                    rebooting_devices.append(name)
 
-            if card_json and card_json.get("station_up"):
-                has_wifi = True
+        print(f"\n[INFO] Phase 2: Waiting for {len(rebooting_devices)} devices to come back online...")
+        start_time = time.monotonic()
+        
+        while True:
+            cards = self.page.locator(".phone_card")
+            count = cards.count()
+            
+            online_count = 0
+            still_offline = []
+            
+            for i in range(count):
+                card = cards.nth(i)
+                if not card.is_visible():
+                    continue
+                name_el = card.locator(".card_text_content span[title]").first
+                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                
+                if name not in rebooting_devices:
+                    continue
+                    
+                card_json = self._get_checkbox_json(card)
+                card_text = (card.text_content() or "").lower()
+                
+                is_online = not (
+                    card_json.get("timed-out") in ["true", True] or
+                    card_json.get("phantom") in ["true", True] or
+                    "timed out" in card_text or
+                    "phantom" in card_text
+                )
+                
+                if is_online:
+                    online_count += 1
+                else:
+                    still_offline.append(name)
+                    
+            print(f"[INFO] Reboot Recovery: {online_count}/{len(rebooting_devices)} devices are online.")
+            
+            if online_count == len(rebooting_devices):
+                print(f"[PASS] All {online_count} devices successfully rebooted and returned online!")
+                return True
+                
+            elapsed = time.monotonic() - start_time
+            if elapsed >= timeout_sec:
+                print(f"\n=== REBOOT TIMEOUT SUMMARY ===")
+                print(f"Online Devices Count : {online_count}/{len(rebooting_devices)}")
+                print(f"Still Offline Devices: {still_offline}")
+                print(f"==============================\n")
+                raise AssertionError(f"Devices failed to return online after reboot: {still_offline}")
+                
+            print(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.page.wait_for_timeout(5000)
 
-            if has_wifi:
-                passed_count += 1
 
-        print(f"[INFO] Wi-Fi Enable Validation: {passed_count}/{visible_count} devices show enabled Wi-Fi adapter.")
-        return passed_count > 0 or visible_count == 0
 
-    def validate_wifi_disabled(self, os_type: str = "Android") -> bool:
-        """Validate that Wi-Fi adapter is disabled across visible devices."""
-        cards = self.page.locator(".phone_card")
-        visible_count = cards.count()
-        disabled_count = 0
-
-        for i in range(visible_count):
-            card = cards.nth(i)
-            if not card.is_visible():
-                continue
-
-            card_json = self._get_checkbox_json(card)
-            stat_text = (card.locator("[data-stat]").first.text_content() or "").lower() if card.locator("[data-stat]").count() > 0 else ""
-            icons = card.locator('i[data-zmdi][class*="wifi"], i.zmdi[class*="wifi"]')
-            is_off = False
-            for j in range(icons.count()):
-                icon = icons.nth(j)
-                if icon.is_visible():
-                    cls_name = (icon.get_attribute("class") or "").lower()
-                    if "zmdi-wifi-off" in cls_name or "zmdi-wifi-outline" in cls_name:
-                        is_off = True
-                        break
-
-            if "not connected" in stat_text or "disabled" in stat_text or (card_json and not card_json.get("station_up")):
-                is_off = True
-
-            if is_off:
-                disabled_count += 1
-
-        print(f"[INFO] Wi-Fi Disable Validation: {disabled_count}/{visible_count} devices show disabled/disconnected Wi-Fi.")
-        return disabled_count > 0 or visible_count == 0

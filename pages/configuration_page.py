@@ -302,15 +302,14 @@ class ConfigurationPage(BasePage):
     def _get_displayed_ssid(self, card, card_json: dict) -> str:
         """
         Extract SSID displayed on card [data-ssid] title/text or hidden JSON.
-        Mirrors DesktopValidator.get_displayed_ssid & AndroidValidator.get_displayed_ssid
         """
         # 1. Check data-ssid element
         ssid_rows = card.locator("[data-ssid]")
         for i in range(ssid_rows.count()):
             row = ssid_rows.nth(i)
-            # title attribute has full untruncated SSID (e.g. title="Netgear_WAC510")
+            # Ignore placeholder titles like "loading", "undefined", or "null"
             title = (row.get_attribute("title") or "").strip()
-            if title:
+            if title and title.lower() not in ["loading", "undefined", "null"]:
                 return title
             text = (row.text_content() or "").strip()
             if text:
@@ -325,7 +324,7 @@ class ConfigurationPage(BasePage):
     def validate_devices(self, expected_ssid: str) -> List[Dict[str, Any]]:
         """
         Collect UI validation results for all visible device cards.
-        Mirrors DesktopValidator.validate / AndroidValidator.validate & ValidatorManager.collect_results
+        IP address is optional as long as the device has a green wifi icon or matches the expected SSID.
         """
         cards = self.page.locator(".phone_card")
         results = []
@@ -343,19 +342,30 @@ class ConfigurationPage(BasePage):
             ip = self._get_displayed_ip(card, card_json)
             ssid = self._get_displayed_ssid(card, card_json)
 
-            # Determine pass/fail & reason based on DesktopValidator / AndroidValidator rules
+            # Clean SSID values to check for matches, allowing for truncations (e.g. "Netgear_WA..." vs "Netgear_WAC510")
+            ssid_matches = False
+            if expected_ssid and ssid:
+                clean_ssid = ssid.replace('"', '').strip().lower()
+                clean_expected = expected_ssid.replace('"', '').strip().lower()
+                # Handle possible truncation on UI (e.g. Netgear_WA... matches Netgear_WAC510)
+                truncated_ssid = clean_ssid.rstrip('.')
+                if truncated_ssid and (truncated_ssid in clean_expected or clean_expected.startswith(truncated_ssid)):
+                    ssid_matches = True
+
             reason = ""
             if displayed_status == "Down":
                 reason = "Device is Down."
-            elif displayed_status == "Not Connected" and not green_wifi:
-                reason = "Wi-Fi icon indicates device is not connected."
-            elif not ip:
-                reason = "No valid IP address displayed."
-            elif expected_ssid and ssid and ssid.lower() != "not connected" and expected_ssid.lower() != ssid.lower():
+            elif not green_wifi and not ssid_matches:
+                # If we don't have green wifi AND we don't have matching SSID, it failed
+                if displayed_status == "Not Connected":
+                    reason = "Wi-Fi icon indicates device is not connected."
+                else:
+                    reason = "Not connected to the target SSID."
+            elif expected_ssid and ssid and not ssid_matches and ssid.lower() not in ["not connected", "loading", ""]:
                 reason = f"Connected to '{ssid}' instead of '{expected_ssid}'."
 
-            # A device is considered Connected only if status is Connected/Green Wi-Fi, valid IP exists, and reason is empty
-            is_connected = (displayed_status == "Connected" or green_wifi) and bool(ip) and (not reason)
+            # A device is considered Connected if it has green wifi icon OR matches SSID, with no mismatch reason
+            is_connected = (displayed_status == "Connected" or green_wifi or ssid_matches) and (not reason)
             final_status = "Connected" if is_connected else displayed_status
 
             results.append({

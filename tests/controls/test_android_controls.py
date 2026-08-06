@@ -27,7 +27,7 @@ class TestAndroidControls:
         controls.select_os_filter("Android")
         controls.select_all()
         controls.open_screen_mirror()
-        controls.select_screen_mirror_mobile()
+        controls.page.wait_for_timeout(10000) # Wait 10 seconds for all devices to load stream
         controls.verify_screen_mirror_stream()
 
     @pytest.mark.p0
@@ -68,7 +68,7 @@ class TestAndroidControls:
         controls.select_os_filter("Android")
         controls.select_all()
         controls.stop_app(os_type="Android")
-        controls.wait_for_stabilization(5)
+        controls.validate_app_stopped()
 
     @pytest.mark.p0
     def test_start_app(self, page):
@@ -79,4 +79,4 @@ class TestAndroidControls:
         controls.select_os_filter("Android")
         controls.select_all()
         controls.start_app(os_type="Android")
-        controls.wait_for_stabilization(5)
+        controls.validate_app_started()

@@ -33,18 +33,21 @@ upgrade:
   windows_target_version: "5.5.3"            # Target version for Windows upgrade
   linux_target_version: "5.5.3"              # Target version for Linux upgrade
   mac_target_version: "5.5.3"                # Target version for Mac upgrade
+  windows_resource: "3"                      # Windows device resource ID
+  linux_resource: "2"                        # Linux device resource ID
+  mac_resource: "4"                          # Mac device resource ID
 
 # -----------------------------------------------------------------------------
 # 4. Wi-Fi Configuration Testcases (test_configuration.py)
 # -----------------------------------------------------------------------------
 configuration:
   # Upstream Manager IP / Name shown in Configure Wi-Fi modal
-  upstream: "192.168.1.158"
+  upstream: "172.16.0.1"
   
   # Wi-Fi Credentials for WPA2 / Security Tests
-  ssid: "Netgear_WAC510"
+  ssid: "NETGEAR_wpa2"
   security: "WPA2"                           # WPA2, WPA3, Open, OWE
-  password: "12345678"
+  password: "1234567890"
   
   # Test iterations & timings
   iterations: 1
@@ -56,7 +59,7 @@ configuration:
 # -----------------------------------------------------------------------------
 android_controls:
   target_os: "Android"
-  app_version: "1.0.4"                       # App version string for Install App test
+  app_version: "5.5.3"                       # App version string for Install App test
   package_name: "com.candela.wecan"     # Package name for verification
   screen_mirror_timeout_sec: 20              # Timeout waiting for screen mirror frame
 
@@ -73,7 +76,7 @@ device_controls:
 # -----------------------------------------------------------------------------
 filters:
   target_os: "Android"                       # OS filter target
-  target_ssid: "Candela-WPA2-Test"           # SSID filter target
+  target_ssid: "NETGEAR_wpa2"           # SSID filter target
   target_connectivity: "Connected"           # Connected / Disconnected
   target_app_state: "Running"                # Running / Stopped
 
@@ -82,7 +85,9 @@ filters:
 # -----------------------------------------------------------------------------
 logs:
   target_device_resource: "1.1"              # Resource ID for device specific logs
+  android_resource: "1.10"                   # Android device resource ID
   max_log_lines: 100
+
 
 # -----------------------------------------------------------------------------
 # 9. Pytest Execution Parameters

@@ -23,7 +23,7 @@ class TestControls:
         controls.select_os_filter("Android")
         controls.select_all()
         controls.open_screen_mirror()
-        controls.select_screen_mirror_mobile()
+        controls.page.wait_for_timeout(10000) # Wait 10 seconds for all devices to load stream
         controls.verify_screen_mirror_stream()
 
     @pytest.mark.p0
@@ -64,7 +64,7 @@ class TestControls:
         controls.select_os_filter("Android")
         controls.select_all()
         controls.stop_app(os_type="Android")
-        controls.wait_for_stabilization(5)
+        controls.validate_app_stopped()
 
     @pytest.mark.p0
     def test_CT_05_start_interop_app_on_android(self, page):
@@ -75,7 +75,7 @@ class TestControls:
         controls.select_os_filter("Android")
         controls.select_all()
         controls.start_app(os_type="Android")
-        controls.wait_for_stabilization(5)
+        controls.validate_app_started()
 
     @pytest.mark.p0
     def test_CT_06_reboot_all_devices(self, page):
@@ -85,7 +85,7 @@ class TestControls:
         controls = ControlsPage(page)
         controls.select_all()
         controls.reboot_devices(os_type="All Devices")
-        controls.wait_for_stabilization(10)
+        controls.validate_reboot(os_type="All Devices")
 
     @pytest.mark.p0
     def test_CT_07_disable_wifi_all_os_types(self, page):
@@ -117,4 +117,4 @@ class TestControls:
         controls = ControlsPage(page)
         controls.select_all()
         controls.forget_network(os_type="All Devices")
-        controls.wait_for_stabilization(10)
+        controls.validate_network_forgotten(os_type="All Devices")

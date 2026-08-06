@@ -23,7 +23,7 @@ class TestDeviceControls:
         controls = ControlsPage(page)
         controls.select_all()
         controls.reboot_devices(os_type="All Devices")
-        controls.wait_for_stabilization(10)
+        controls.validate_reboot(os_type="All Devices")
 
     @pytest.mark.p0
     def test_disable_wifi(self, page):
@@ -55,4 +55,4 @@ class TestDeviceControls:
         controls = ControlsPage(page)
         controls.select_all()
         controls.forget_network(os_type="All Devices")
-        controls.wait_for_stabilization(10)
+        controls.validate_network_forgotten(os_type="All Devices")

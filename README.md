@@ -8,18 +8,19 @@ This guide provides step-by-step instructions to set up dependencies, run test s
 
 ## 📦 Prerequisites & Installation (Run First!)
 
-Before running tests for the first time, install the required Python dependencies and Playwright browser binaries:
+Before running tests for the first time, install the required Python dependencies and the Playwright Firefox driver:
 
 ### 1. Install Python Dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-### 2. Install Playwright Browsers
+### 2. Install Playwright Firefox Browser
 ```bash
-playwright install
+playwright install firefox
 ```
-*(Alternative if using python module directly: `python -m playwright install chromium`)*
+> [!IMPORTANT]
+> **Why Firefox?** Screen mirroring streams use unencrypted WebSockets (`ws://`). Chromium blocks these due to strict cross-origin/mixed-content policies, whereas Firefox permits the stream buffers to load inside our dynamically converted iframe elements. Therefore, **always run the tests with `--browser firefox`**.
 
 ---
 
@@ -55,8 +56,8 @@ The core automation is organized into **2 Main Test Categories**:
 
 | Flag | Stands For | Description & Usage | Example |
 |---|---|---|---|
-| **`-k`** | **Keyword** | Filters tests by matching **substring patterns** in test function names or file paths. Supports Boolean logic (`and`, `or`, `not`). | `pytest -k "test_install_app"`<br>`pytest -k "configure and not mac"` |
-| **`-m`** | **Marker** | Filters tests by `@pytest.mark.<name>` decorators applied in Python code (`p0`, `controls`, `configuration`). | `pytest -m p0`<br>`pytest -m controls` |
+| **`-k`** | **Keyword** | Filters tests by matching **substring patterns** in test function names or file paths. Supports Boolean logic (`and`, `or`, `not`). | `pytest -k "test_install_app" --browser firefox -v -s`<br>`pytest -k "configure and not mac" --browser firefox -v -s` |
+| **`-m`** | **Marker** | Filters tests by `@pytest.mark.<name>` decorators applied in Python code (`p0`, `controls`, `configuration`). | `pytest -m p0 --browser firefox -v -s`<br>`pytest -m controls --browser firefox -v -s` |
 
 ---
 
@@ -95,57 +96,57 @@ test_params:
 
 ## 🎯 Step 2: Trigger Single Tests (Short Names)
 
-Run any **single testcase** using `-k "short_name"`:
+Run any **single testcase** using `-k "short_name"` with the Firefox browser:
 
 ### A. Single Configuration Tests
 ```bash
 # Apply Wi-Fi config to Android phones only
-pytest -k configure_android
+pytest -k configure_android --browser firefox -v -s
 
 # Apply Wi-Fi config to Windows laptops only
-pytest -k configure_windows
+pytest -k configure_windows --browser firefox -v -s
 
 # Apply Wi-Fi config to Linux laptops only
-pytest -k configure_linux
+pytest -k configure_linux --browser firefox -v -s
 
 # Apply Wi-Fi config to Mac laptops only
-pytest -k configure_mac
+pytest -k configure_mac --browser firefox -v -s
 
 # Apply Wi-Fi config to ALL OS devices at once
-pytest -k configure_all
+pytest -k configure_all --browser firefox -v -s
 ```
 
 ### B. Single Android-Specific Controls Tests
 ```bash
 # Screen Mirror Android phones
-pytest -k screen_mirror
+pytest -k screen_mirror --browser firefox -v -s
 
 # Install Interop App on Android (Uninstall -> Install cycle)
-pytest -k install_app
+pytest -k install_app --browser firefox -v -s
 
 # Remove / Uninstall Interop App from Android
-pytest -k remove_app
+pytest -k remove_app --browser firefox -v -s
 
 # Start Interop App on Android
-pytest -k start_app
+pytest -k start_app --browser firefox -v -s
 
 # Stop Interop App on Android
-pytest -k stop_app
+pytest -k stop_app --browser firefox -v -s
 ```
 
 ### C. Single General Controls Tests (All OS)
 ```bash
 # Reboot all devices at once
-pytest -k reboot_all
+pytest -k reboot_all --browser firefox -v -s
 
 # Disable Wi-Fi on all devices at once
-pytest -k disable_wifi
+pytest -k disable_wifi --browser firefox -v -s
 
 # Enable Wi-Fi on all devices at once
-pytest -k enable_wifi
+pytest -k enable_wifi --browser firefox -v -s
 
 # Clear/Forget Wi-Fi on all devices at once
-pytest -k clear_wifi
+pytest -k clear_wifi --browser firefox -v -s
 ```
 
 ---
@@ -156,62 +157,62 @@ To run an **entire category, file, or marker** at once:
 
 ### 1. Run All Wi-Fi Configuration Tests
 ```bash
-pytest tests/configuration/test_configuration.py
+pytest tests/configuration/test_configuration.py --browser firefox -v -s
 ```
 
 ### 2. Run All Android-Specific Controls Tests
 ```bash
-pytest tests/controls/test_android_controls.py
+pytest tests/controls/test_android_controls.py --browser firefox -v -s
 ```
 
 ### 3. Run All General Device Controls Tests
 ```bash
-pytest tests/controls/test_device_controls.py
+pytest tests/controls/test_device_controls.py --browser firefox -v -s
 ```
 
 ### 4. Run All Controls (Android + General)
 ```bash
-pytest tests/controls/
+pytest tests/controls/ --browser firefox -v -s
 ```
 
 ### 5. Run Group by Marker (`-m`)
 ```bash
 # Run all Configuration marker tests
-pytest -m configuration
+pytest -m configuration --browser firefox -v -s
 
 # Run all Controls marker tests
-pytest -m controls
+pytest -m controls --browser firefox -v -s
 
 # Run all Priority 0 (P0) critical sanity tests
-pytest -m p0
+pytest -m p0 --browser firefox -v -s
 ```
 
 ---
 
 ## 🔁 Step 4: Run Repeat / Stability Tests (`pytest-repeat`)
 
-To test system stability or run soak tests over multiple iterations, use `--count=N` (where `N` is the number of repeats).
+To test system stability or run soak tests over multiple iterations, use `--count=N` (where `N` is the number of repeats):
 
 ### Examples:
 
 1. **Repeat Android Wi-Fi Config 5 times**:
    ```bash
-   pytest -k configure_android --count=5
+   pytest -k configure_android --browser firefox -v -s --count=5
    ```
 
 2. **Repeat Install App test 3 times** (each iteration performs Uninstall $\rightarrow$ Install $\rightarrow$ ADB validation):
    ```bash
-   pytest -k install_app --count=3
+   pytest -k install_app --browser firefox -v -s --count=3
    ```
 
 3. **Repeat Reboot All Devices 3 times**:
    ```bash
-   pytest -k reboot_all --count=3
+   pytest -k reboot_all --browser firefox -v -s --count=3
    ```
 
 4. **Repeat Entire Configuration Suite 5 times**:
    ```bash
-   pytest tests/configuration/test_configuration.py --count=5
+   pytest tests/configuration/test_configuration.py --browser firefox -v -s --count=5
    ```
 
 ---
@@ -235,34 +236,34 @@ After test execution, open the generated HTML report:
 ```bash
 # --- Install Setup ---
 pip install -r requirements.txt
-playwright install
+playwright install firefox
 
 # --- Single Test Cases ---
-pytest -k configure_android
-pytest -k configure_windows
-pytest -k configure_linux
-pytest -k configure_mac
-pytest -k configure_all
+pytest -k configure_android --browser firefox -v -s
+pytest -k configure_windows --browser firefox -v -s
+pytest -k configure_linux --browser firefox -v -s
+pytest -k configure_mac --browser firefox -v -s
+pytest -k configure_all --browser firefox -v -s
 
-pytest -k screen_mirror
-pytest -k install_app
-pytest -k remove_app
-pytest -k start_app
-pytest -k stop_app
+pytest -k screen_mirror --browser firefox -v -s
+pytest -k install_app --browser firefox -v -s
+pytest -k remove_app --browser firefox -v -s
+pytest -k start_app --browser firefox -v -s
+pytest -k stop_app --browser firefox -v -s
 
-pytest -k reboot_all
-pytest -k disable_wifi
-pytest -k enable_wifi
-pytest -k clear_wifi
+pytest -k reboot_all --browser firefox -v -s
+pytest -k disable_wifi --browser firefox -v -s
+pytest -k enable_wifi --browser firefox -v -s
+pytest -k clear_wifi --browser firefox -v -s
 
 # --- Repeat Runs ---
-pytest -k configure_android --count=5
-pytest -k install_app --count=3
-pytest -k reboot_all --count=3
+pytest -k configure_android --browser firefox -v -s --count=5
+pytest -k install_app --browser firefox -v -s --count=3
+pytest -k reboot_all --browser firefox -v -s --count=3
 
 # --- Test Groups ---
-pytest tests/configuration/test_configuration.py
-pytest tests/controls/test_android_controls.py
-pytest tests/controls/test_device_controls.py
-pytest tests/controls/
+pytest tests/configuration/test_configuration.py --browser firefox -v -s
+pytest tests/controls/test_android_controls.py --browser firefox -v -s
+pytest tests/controls/test_device_controls.py --browser firefox -v -s
+pytest tests/controls/ --browser firefox -v -s
 ```

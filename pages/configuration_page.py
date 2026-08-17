@@ -46,21 +46,33 @@ class ConfigurationPage(BasePage):
     CONFIGURE_BUTTON  = "#configure_wifi"
 
     ENCRYPTION_MAP = {
-        "open":         "open",
-        "owe":          "owe",
-        "owe-advanced": "owe-advanced",
-        "wpa":          "psk",
-        "wpa2":         "psk2",
-        "wpa3":         "psk3",
-        "wpa2/wpa3":    "psk2/psk3",
-        "psk":          "psk",
-        "psk2":         "psk2",
-        "psk3":         "psk3",
-        "psk2/psk3":    "psk2/psk3",
+        "open":            "open",
+        "open security":   "open",
+        "owe":             "owe",
+        "owe-advanced":    "owe-advanced",
+        "wpa":             "psk",
+        "wpa personal":    "psk",
+        "wpa2":            "psk2",
+        "wpa2 personal":   "psk2",
+        "wpa3":            "psk3",
+        "wpa3 personal":   "psk3",
+        "wpa2/wpa3":       "psk2/psk3",
+        "wpa2/wpa3 mixed": "psk2/psk3",
+        "wpa mixed":        "psk2/psk3",
+        "psk":             "psk",
+        "psk2":            "psk2",
+        "psk3":            "psk3",
+        "psk2/psk3":       "psk2/psk3",
     }
 
     def __init__(self, page: Page):
         super().__init__(page)
+
+    @classmethod
+    def normalize_security(cls, security: str) -> str:
+        """Normalize security string to match modal dropdown values."""
+        sec_lower = security.strip().lower().replace(" ", "")
+        return cls.ENCRYPTION_MAP.get(sec_lower, sec_lower)
 
     # ── OS Filter ─────────────────────────────────────────────────────────────
 

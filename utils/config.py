@@ -40,12 +40,57 @@ class Config:
     conf_cfg = _yaml_data.get("configuration", {})
     UPSTREAM: str = conf_cfg.get("upstream", "")       # Upstream manager IP shown in modal
     UPSTREAM_IP: str = UPSTREAM                         # alias
-    SSID: str = conf_cfg.get("ssid", "Candela-WPA2-Test")
-    SECURITY: str = conf_cfg.get("security", "WPA2")
-    WIFI_PASSWORD: str = conf_cfg.get("password", "lanforge_password_123")
-    ITERATIONS: int = int(conf_cfg.get("iterations", 1))
-    INTER_ITERATION_DELAY: int = int(conf_cfg.get("inter_iteration_delay_sec", 10))
-    POST_ACTION_WAIT: int = int(conf_cfg.get("post_config_connection_wait_sec", 90))
+    SSID: str = conf_cfg.get("ssid", "tplink")
+    WIFI_PASSWORD: str = conf_cfg.get("password", "123456789")
+
+    # Parse comma-separated securities into list
+    raw_securities = conf_cfg.get("securities", "Open, WPA2, WPA3, OWE, WPA2/WPA3")
+    if isinstance(raw_securities, str):
+        SECURITIES = [s.strip() for s in raw_securities.split(",") if s.strip()]
+    elif isinstance(raw_securities, list):
+        SECURITIES = raw_securities
+    else:
+        SECURITIES = ["WPA2"]
+
+    # Legacy single security fallback
+    SECURITY: str = SECURITIES[0] if SECURITIES else conf_cfg.get("security", "WPA2")
+
+    # Parse comma-separated target OS types into list
+    raw_target_os = conf_cfg.get("target_os", "Android, Windows, Linux, Mac, All Devices")
+    if isinstance(raw_target_os, str):
+        TARGET_OS_LIST = [os_name.strip() for os_name in raw_target_os.split(",") if os_name.strip()]
+    elif isinstance(raw_target_os, list):
+        TARGET_OS_LIST = raw_target_os
+    else:
+        TARGET_OS_LIST = ["Android", "Windows", "Linux", "Mac", "All Devices"]
+
+    SECURITY_PROFILES: dict = conf_cfg.get("security_profiles", {})
+
+    @classmethod
+    def get_security_configs(cls):
+        """
+        Returns a list of dicts: [{'security': 'Open', 'ssid': '...', 'password': '...'}, ...]
+        Reads from security_profiles if present, otherwise constructs from SECURITIES, SSID, and WIFI_PASSWORD.
+        """
+        profiles = []
+        if cls.SECURITY_PROFILES and isinstance(cls.SECURITY_PROFILES, dict):
+            for sec_name, sec_data in cls.SECURITY_PROFILES.items():
+                sec_type = sec_data.get("security", sec_name)
+                pwd = sec_data.get("password", "" if sec_type.lower() in ("open", "open security", "owe") else cls.WIFI_PASSWORD)
+                profiles.append({
+                    "security": sec_type,
+                    "ssid": sec_data.get("ssid", cls.SSID),
+                    "password": pwd
+                })
+        else:
+            for sec in cls.SECURITIES:
+                pwd = "" if sec.lower() in ("open", "open security", "owe") else cls.WIFI_PASSWORD
+                profiles.append({
+                    "security": sec,
+                    "ssid": cls.SSID,
+                    "password": pwd
+                })
+        return profiles
 
     # 6. Android Controls
     actrl_cfg = _yaml_data.get("android_controls", {})

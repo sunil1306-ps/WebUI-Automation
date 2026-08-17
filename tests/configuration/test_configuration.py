@@ -22,65 +22,96 @@ from utils.config import Config
 class TestConfiguration:
 
     @pytest.mark.p0
-    def test_configure_android(self, page):
+    @pytest.mark.parametrize("security", Config.SECURITIES)
+    @pytest.mark.parametrize("os_type", Config.TARGET_OS_LIST)
+    def test_configure_securities_across_os(self, page, os_type, security):
         """
-        Verify WPA2 Wi-Fi configuration can be applied to all Android devices.
+        Verify Wi-Fi configuration across all target OS types and security profiles
+        (Open, WPA2, WPA3, OWE, WPA2/WPA3) configured in test_config.yaml.
+        """
+        # Password is omitted or empty for Open and OWE security profiles
+        password = "" if security.upper() in ["OPEN", "OWE"] else Config.WIFI_PASSWORD
+
+        config_page = ConfigurationPage(page)
+        if os_type.strip().lower() in ["all", "all devices"]:
+            config_page.apply_config_to_all(
+                ssid=Config.SSID,
+                security=security,
+                password=password,
+            )
+        else:
+            config_page.apply_config_to_os(
+                os_type=os_type,
+                ssid=Config.SSID,
+                security=security,
+                password=password,
+            )
+
+    @pytest.mark.p0
+    @pytest.mark.parametrize("sec_cfg", Config.get_security_configs(), ids=lambda cfg: cfg["security"])
+    def test_configure_android(self, page, sec_cfg):
+        """
+        Verify Wi-Fi configuration can be applied to all Android devices across configured security profiles.
         """
         config_page = ConfigurationPage(page)
         config_page.apply_config_to_os(
             os_type="Android",
-            ssid=Config.SSID,
-            security=Config.SECURITY,
-            password=Config.WIFI_PASSWORD,
+            ssid=sec_cfg["ssid"],
+            security=sec_cfg["security"],
+            password=sec_cfg["password"],
         )
 
     @pytest.mark.p0
-    def test_configure_windows(self, page):
+    @pytest.mark.parametrize("sec_cfg", Config.get_security_configs(), ids=lambda cfg: cfg["security"])
+    def test_configure_windows(self, page, sec_cfg):
         """
-        Verify WPA2 Wi-Fi configuration can be applied to all Windows devices.
+        Verify Wi-Fi configuration can be applied to all Windows devices across configured security profiles.
         """
         config_page = ConfigurationPage(page)
         config_page.apply_config_to_os(
             os_type="Windows",
-            ssid=Config.SSID,
-            security=Config.SECURITY,
-            password=Config.WIFI_PASSWORD,
+            ssid=sec_cfg["ssid"],
+            security=sec_cfg["security"],
+            password=sec_cfg["password"],
         )
 
     @pytest.mark.p0
-    def test_configure_linux(self, page):
+    @pytest.mark.parametrize("sec_cfg", Config.get_security_configs(), ids=lambda cfg: cfg["security"])
+    def test_configure_linux(self, page, sec_cfg):
         """
-        Verify WPA2 Wi-Fi configuration can be applied to all Linux devices.
+        Verify Wi-Fi configuration can be applied to all Linux devices across configured security profiles.
         """
         config_page = ConfigurationPage(page)
         config_page.apply_config_to_os(
             os_type="Linux",
-            ssid=Config.SSID,
-            security=Config.SECURITY,
-            password=Config.WIFI_PASSWORD,
+            ssid=sec_cfg["ssid"],
+            security=sec_cfg["security"],
+            password=sec_cfg["password"],
         )
 
     @pytest.mark.p0
-    def test_configure_mac(self, page):
+    @pytest.mark.parametrize("sec_cfg", Config.get_security_configs(), ids=lambda cfg: cfg["security"])
+    def test_configure_mac(self, page, sec_cfg):
         """
-        Verify WPA2 Wi-Fi configuration can be applied to all MacBook devices.
+        Verify Wi-Fi configuration can be applied to all MacBook devices across configured security profiles.
         """
         config_page = ConfigurationPage(page)
         config_page.apply_config_to_os(
             os_type="Mac",
-            ssid=Config.SSID,
-            security=Config.SECURITY,
-            password=Config.WIFI_PASSWORD,
+            ssid=sec_cfg["ssid"],
+            security=sec_cfg["security"],
+            password=sec_cfg["password"],
         )
 
     @pytest.mark.p0
-    def test_configure_all(self, page):
+    @pytest.mark.parametrize("sec_cfg", Config.get_security_configs(), ids=lambda cfg: cfg["security"])
+    def test_configure_all(self, page, sec_cfg):
         """
-        Verify WPA2 Wi-Fi configuration can be applied to all OS type devices at once.
+        Verify Wi-Fi configuration can be applied to all OS type devices at once across configured security profiles.
         """
         config_page = ConfigurationPage(page)
         config_page.apply_config_to_all(
-            ssid=Config.SSID,
-            security=Config.SECURITY,
-            password=Config.WIFI_PASSWORD,
+            ssid=sec_cfg["ssid"],
+            security=sec_cfg["security"],
+            password=sec_cfg["password"],
         )

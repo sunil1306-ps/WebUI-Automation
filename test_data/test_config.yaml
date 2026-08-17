@@ -42,13 +42,14 @@ upgrade:
 # -----------------------------------------------------------------------------
 configuration:
   # Upstream Manager IP / Name shown in Configure Wi-Fi modal
-  upstream: "172.16.0.1"
-  
-  # Wi-Fi Credentials for WPA2 / Security Tests
-  ssid: "NETGEAR_wpa2"
-  security: "WPA2"                           # WPA2, WPA3, Open, OWE
-  password: "1234567890"
-  
+  upstream: "192.168.0.36"
+
+  # Wi-Fi Credentials & Securities (Comma-separated list or single value)
+  ssid: "tplink"
+  password: "123456789"
+  securities: "Open, WPA, WPA2, WPA3, WPA2/WPA3"
+  target_os: "Android, Windows, Linux, Mac, All Devices"
+
   # Test iterations & timings
   iterations: 1
   inter_iteration_delay_sec: 10

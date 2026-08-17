@@ -44,10 +44,29 @@ configuration:
   # Upstream Manager IP / Name shown in Configure Wi-Fi modal
   upstream: "192.168.0.36"
 
-  # Wi-Fi Credentials & Securities (Comma-separated list or single value)
-  ssid: "tplink"
-  password: "123456789"
-  securities: "Open, WPA, WPA2, WPA3, WPA2/WPA3"
+  # Security Profiles (defines per-security SSIDs and Passwords for automated test iterations)
+  security_profiles:
+    Open:
+      ssid: "tplink"
+      security: "Open"
+      password: ""
+    WPA:
+      ssid: "tplink"
+      security: "WPA"
+      password: "123456789"
+    WPA2:
+      ssid: "tplink"
+      security: "WPA2"
+      password: "123456789"
+    WPA3:
+      ssid: "tplink"
+      security: "WPA3"
+      password: "123456789"
+    WPA2_WPA3:
+      ssid: "tplink"
+      security: "WPA2/WPA3"
+      password: "123456789"
+
   target_os: "Android, Windows, Linux, Mac, All Devices"
 
   # Test iterations & timings

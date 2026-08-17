@@ -40,29 +40,6 @@ class Config:
     conf_cfg = _yaml_data.get("configuration", {})
     UPSTREAM: str = conf_cfg.get("upstream", "")       # Upstream manager IP shown in modal
     UPSTREAM_IP: str = UPSTREAM                         # alias
-    SSID: str = conf_cfg.get("ssid", "tplink")
-    WIFI_PASSWORD: str = conf_cfg.get("password", "123456789")
-
-    # Parse comma-separated securities into list
-    raw_securities = conf_cfg.get("securities", "Open, WPA2, WPA3, OWE, WPA2/WPA3")
-    if isinstance(raw_securities, str):
-        SECURITIES = [s.strip() for s in raw_securities.split(",") if s.strip()]
-    elif isinstance(raw_securities, list):
-        SECURITIES = raw_securities
-    else:
-        SECURITIES = ["WPA2"]
-
-    # Legacy single security fallback
-    SECURITY: str = SECURITIES[0] if SECURITIES else conf_cfg.get("security", "WPA2")
-
-    # Parse comma-separated target OS types into list
-    raw_target_os = conf_cfg.get("target_os", "Android, Windows, Linux, Mac, All Devices")
-    if isinstance(raw_target_os, str):
-        TARGET_OS_LIST = [os_name.strip() for os_name in raw_target_os.split(",") if os_name.strip()]
-    elif isinstance(raw_target_os, list):
-        TARGET_OS_LIST = raw_target_os
-    else:
-        TARGET_OS_LIST = ["Android", "Windows", "Linux", "Mac", "All Devices"]
 
     SECURITY_PROFILES: dict = conf_cfg.get("security_profiles", {})
 
@@ -70,27 +47,42 @@ class Config:
     def get_security_configs(cls):
         """
         Returns a list of dicts: [{'security': 'Open', 'ssid': '...', 'password': '...'}, ...]
-        Reads from security_profiles if present, otherwise constructs from SECURITIES, SSID, and WIFI_PASSWORD.
+        Reads from security_profiles in test_config.yaml.
         """
         profiles = []
         if cls.SECURITY_PROFILES and isinstance(cls.SECURITY_PROFILES, dict):
             for sec_name, sec_data in cls.SECURITY_PROFILES.items():
                 sec_type = sec_data.get("security", sec_name)
-                pwd = sec_data.get("password", "" if sec_type.lower() in ("open", "open security", "owe") else cls.WIFI_PASSWORD)
+                pwd = sec_data.get("password", "")
                 profiles.append({
                     "security": sec_type,
-                    "ssid": sec_data.get("ssid", cls.SSID),
+                    "ssid": sec_data.get("ssid", "tplink"),
                     "password": pwd
                 })
         else:
-            for sec in cls.SECURITIES:
-                pwd = "" if sec.lower() in ("open", "open security", "owe") else cls.WIFI_PASSWORD
-                profiles.append({
-                    "security": sec,
-                    "ssid": cls.SSID,
-                    "password": pwd
-                })
+            # Fallback default if security_profiles is missing
+            profiles = [{
+                "security": "WPA2",
+                "ssid": conf_cfg.get("ssid", "tplink"),
+                "password": conf_cfg.get("password", "123456789")
+            }]
         return profiles
+
+    # Dynamic fallbacks for single property accesses
+    _default_prof = SECURITY_PROFILES.get("WPA2") or (list(SECURITY_PROFILES.values())[0] if SECURITY_PROFILES else {})
+    SSID: str = _default_prof.get("ssid", "tplink")
+    SECURITY: str = _default_prof.get("security", "WPA2")
+    WIFI_PASSWORD: str = _default_prof.get("password", "123456789")
+    SECURITIES: list = [p["security"] for p in get_security_configs()]
+
+    # Target OS list
+    raw_target_os = conf_cfg.get("target_os", "Android, Windows, Linux, Mac, All Devices")
+    if isinstance(raw_target_os, str):
+        TARGET_OS_LIST = [os_name.strip() for os_name in raw_target_os.split(",") if os_name.strip()]
+    elif isinstance(raw_target_os, list):
+        TARGET_OS_LIST = raw_target_os
+    else:
+        TARGET_OS_LIST = ["Android", "Windows", "Linux", "Mac", "All Devices"]
 
     # 6. Android Controls
     actrl_cfg = _yaml_data.get("android_controls", {})

@@ -46,23 +46,25 @@ class ConfigurationPage(BasePage):
     CONFIGURE_BUTTON  = "#configure_wifi"
 
     ENCRYPTION_MAP = {
-        "open":            "open",
-        "open security":   "open",
-        "owe":             "owe",
-        "owe-advanced":    "owe-advanced",
-        "wpa":             "psk",
-        "wpa personal":    "psk",
-        "wpa2":            "psk2",
-        "wpa2 personal":   "psk2",
-        "wpa3":            "psk3",
-        "wpa3 personal":   "psk3",
-        "wpa2/wpa3":       "psk2/psk3",
-        "wpa2/wpa3 mixed": "psk2/psk3",
-        "wpa mixed":        "psk2/psk3",
-        "psk":             "psk",
-        "psk2":            "psk2",
-        "psk3":            "psk3",
-        "psk2/psk3":       "psk2/psk3",
+        "open":               "open",
+        "open security":      "open",
+        "owe":                "owe",
+        "owe-advanced":       "owe-advanced",
+        "wpa":                "psk",
+        "wpa personal":       "psk",
+        "wpa2":               "psk2",
+        "wpa2 personal":      "psk2",
+        "wpa3":               "psk3",
+        "wpa3 personal":      "psk3",
+        "wpa2/wpa3":          "wpa2-wpa3-personal",
+        "wpa2/wpa3 mixed":    "wpa2-wpa3-personal",
+        "wpa2_wpa3":          "wpa2-wpa3-personal",
+        "wpa2-wpa3-personal": "wpa2-wpa3-personal",
+        "wpa mixed":           "wpa2-wpa3-personal",
+        "psk":                "psk",
+        "psk2":               "psk2",
+        "psk3":               "psk3",
+        "psk2/psk3":          "wpa2-wpa3-personal",
     }
 
     def __init__(self, page: Page):
@@ -71,7 +73,7 @@ class ConfigurationPage(BasePage):
     @classmethod
     def normalize_security(cls, security: str) -> str:
         """Normalize security string to match modal dropdown values."""
-        sec_lower = security.strip().lower().replace(" ", "")
+        sec_lower = security.strip().lower()
         return cls.ENCRYPTION_MAP.get(sec_lower, sec_lower)
 
     # ── OS Filter ─────────────────────────────────────────────────────────────
@@ -168,13 +170,23 @@ class ConfigurationPage(BasePage):
         self.page.locator(self.SSID_INPUT).fill(ssid)
 
         # Encryption
-        encryption_value = self.ENCRYPTION_MAP.get(security.lower(), security.lower())
+        sec_key = security.strip().lower()
+        encryption_value = self.ENCRYPTION_MAP.get(sec_key, sec_key)
         self.page.evaluate(
             """([selector, value]) => {
                 const select = document.querySelector(selector);
                 if (!select) throw new Error(selector + ' not found');
                 const options = [...select.options];
-                const match = options.find(o => o.value === value || o.text.trim() === value);
+                let match = options.find(
+                    o => o.value.trim().toLowerCase() === value.toLowerCase() || 
+                         o.text.trim().toLowerCase() === value.toLowerCase()
+                );
+                if (!match) {
+                    match = options.find(
+                        o => o.value.toLowerCase().includes(value.toLowerCase()) || 
+                             o.text.toLowerCase().includes(value.toLowerCase())
+                    );
+                }
                 if (!match) throw new Error('Encryption option not found: ' + value);
                 select.value = match.value;
                 select.dispatchEvent(new Event('change', { bubbles: true }));

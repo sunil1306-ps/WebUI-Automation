@@ -2,7 +2,7 @@
 
 Welcome to the **Interop WebUI Automation Suite**! 
 
-This guide provides step-by-step instructions to set up dependencies, run test suites, filter test cases using `-k` (keyword) or `-m` (marker) flags, and generate reports.
+This guide provides step-by-step instructions to set up dependencies, configure test suites, run tests via short-name commands, execute performance matrix runs (Throughput & Interoperability), and view visual reports with embedded PDF reports and execution logs.
 
 ---
 
@@ -26,7 +26,7 @@ playwright install firefox
 
 ## 📌 Framework Test Structure Overview
 
-The core automation is organized into **2 Main Test Categories**:
+The core automation is organized into **4 Main Test Categories**:
 
 1. ⚙️ **Configuration Tests** (`tests/configuration/test_configuration.py`)
    - Applies Wi-Fi configuration (SSID, Security, Password) to specific OS types or all devices at once.
@@ -34,21 +34,19 @@ The core automation is organized into **2 Main Test Categories**:
 
 2. 🎮 **Controls Tests** (`tests/controls/`)
    - **Android Specific Controls** (`tests/controls/test_android_controls.py`):
-     - Actions that run exclusively on Android devices: `screen_mirror`, `install_app`, `remove_app`, `start_app`, `stop_app`.
+     - Actions running exclusively on Android devices: `screen_mirror`, `install_app`, `remove_app`, `start_app`, `stop_app`.
    - **General Device Controls** (`tests/controls/test_device_controls.py`):
-     - Actions that apply across all OS types at once: `reboot_all`, `disable_wifi`, `enable_wifi`, `clear_wifi`.
+     - Actions applying across all OS types at once: `reboot_all`, `disable_wifi`, `enable_wifi`, `clear_wifi`.
 
----
+3. 🚀 **Throughput Performance Tests** (`tests/throughput/test_throughput.py`)
+   - Validates DUT throughput performance across **Per-Client Load** (e.g. 10 Mbps per client) and **Intended Load** (e.g. 1 Gbps offered load) scenarios.
+   - Test cases: `test_throughput_android`, `test_throughput_windows`, `test_throughput_linux`, `test_throughput_mac`, `test_throughput_all`.
+   - Parameterized matrix: Durations (`durations_minutes`), Protocols (`tcp, udp`), Directions (`dl, ul, bi`), and Rates.
 
-## 📋 Table of Contents
-1. [Prerequisites & Installation](#-prerequisites--installation-run-first)
-2. [Understanding Pytest Flags (`-k` vs `-m`)](#-understanding-pytest-flags--k-vs--m)
-3. [Step 1: Configure Settings (`test_config.yaml`)](#-step-1-configure-settings-test_configyaml)
-4. [Step 2: Trigger Single Tests (Short Names)](#-step-2-trigger-single-tests-short-names)
-5. [Step 3: Trigger Test Groups & Categories](#-step-3-trigger-test-groups--categories)
-6. [Step 4: Run Repeat / Stability Tests (`pytest-repeat`)](#-step-4-run-repeat--stability-tests-pytest-repeat)
-7. [Step 5: View Pass/Fail Reports & Screenshots](#-step-5-view-passfail-reports--screenshots)
-8. [Full Commands & Short Names Cheatsheet](#-full-commands--short-names-cheatsheet)
+4. 🔄 **Interoperability Performance Tests** (`tests/interop/test_interop.py`)
+   - Validates DUT interoperability performance across real devices running different supported OS types.
+   - Test cases: `test_interop_android`, `test_interop_windows`, `test_interop_linux`, `test_interop_mac`, `test_interop_all`.
+   - All 6 P0 scenarios: TCP Download, TCP Upload, TCP Bidirectional, UDP Download, UDP Upload, UDP Bidirectional.
 
 ---
 
@@ -56,8 +54,8 @@ The core automation is organized into **2 Main Test Categories**:
 
 | Flag | Stands For | Description & Usage | Example |
 |---|---|---|---|
-| **`-k`** | **Keyword** | Filters tests by matching **substring patterns** in test function names or file paths. Supports Boolean logic (`and`, `or`, `not`). | `pytest -k "test_install_app" --browser firefox -v -s`<br>`pytest -k "configure and not mac" --browser firefox -v -s` |
-| **`-m`** | **Marker** | Filters tests by `@pytest.mark.<name>` decorators applied in Python code (`p0`, `controls`, `configuration`). | `pytest -m p0 --browser firefox -v -s`<br>`pytest -m controls --browser firefox -v -s` |
+| **`-k`** | **Keyword** | Filters tests by matching **substring patterns** in test function names or file paths. Supports Boolean logic (`and`, `or`, `not`). | `pytest -k "per_client and android" --browser firefox -v -s`<br>`pytest -k "interop_android" --browser firefox -v -s` |
+| **`-m`** | **Marker** | Filters tests by `@pytest.mark.<name>` decorators applied in Python code (`p0`, `throughput`, `per_client`, `intended`, `interop`, `controls`, `configuration`). | `pytest -m interop --browser firefox -v -s`<br>`pytest -m per_client --browser firefox -v -s` |
 
 ---
 
@@ -69,36 +67,48 @@ Edit this file in any text editor before running tests.
 ```yaml
 # 1. WebUI & Manager Settings
 webui:
-  base_url: "http://192.168.10.88:8080"    # WebUI Address
+  base_url: "http://192.168.10.96:5454"    # WebUI Address
 
 lanforge:
-  ip: "192.168.10.88"                      # Manager IP
+  ip: "192.168.10.96"                      # Manager IP
   realm: 25                                # Realm ID
 
 # 2. Wi-Fi Configuration Test Inputs
 configuration:
-  upstream: "192.168.10.88"
+  upstream: "192.168.10.96"
   ssid: "Candela-WPA2-Test"                # Target Wi-Fi SSID
   security: "WPA2"                         # Security Type (WPA2, WPA3, Open)
   password: "lanforge_password_123"        # Wi-Fi Password
 
-# 3. Android Controls Test Inputs
-android_controls:
-  app_version: "1.0.4"                     # Version for Install App test
-  package_name: "com.candela.wecan"
+# 3. Throughput Test Matrix Inputs
+throughput:
+  durations_minutes: "1"                   # Test duration(s) in minutes
+  traffic_types: "tcp, udp"               # tcp, udp
+  directions: "dl, ul, bi"                # dl, ul, bi
+  per_client_rates_mbps: "10"             # Rate for Per-Client load (e.g. 10 Mbps)
+  intended_rates_mbps: "1000"             # Rate for Intended load (e.g. 1000 Mbps)
+  results_source_dir: "/home/lanforge/local/interop-webGUI/results"
+  reports_target_dir: "reports/results"
 
-# 4. Execution Parameters
+# 4. Interoperability Test Matrix Inputs
+interop:
+  durations_minutes: "1"                   # Test duration(s) in minutes
+  traffic_types: "tcp, udp"               # tcp, udp
+  directions: "dl, ul, bi"                # dl, ul, bi
+  rates_mbps: "10"                         # Rate in Mbps
+  results_source_dir: "/home/lanforge/local/interop-webGUI/results"
+  reports_target_dir: "reports/results"
+
+# 5. Execution Parameters
 test_params:
   headless: false                          # false = visible browser, true = background
 ```
 
 ---
 
-## 🎯 Step 2: Trigger Single Tests (Short Names)
+## 🎯 Step 2: Trigger Test Cases & Performance Suites
 
-Run any **single testcase** using `-k "short_name"` with the Firefox browser:
-
-### A. Single Configuration Tests
+### A. Wi-Fi Configuration Tests
 ```bash
 # Apply Wi-Fi config to Android phones only
 pytest -k configure_android --browser firefox -v -s
@@ -116,12 +126,12 @@ pytest -k configure_mac --browser firefox -v -s
 pytest -k configure_all --browser firefox -v -s
 ```
 
-### B. Single Android-Specific Controls Tests
+### B. Device Controls Tests
 ```bash
 # Screen Mirror Android phones
 pytest -k screen_mirror --browser firefox -v -s
 
-# Install Interop App on Android (Uninstall -> Install cycle)
+# Install Interop App on Android
 pytest -k install_app --browser firefox -v -s
 
 # Remove / Uninstall Interop App from Android
@@ -132,106 +142,99 @@ pytest -k start_app --browser firefox -v -s
 
 # Stop Interop App on Android
 pytest -k stop_app --browser firefox -v -s
-```
 
-### C. Single General Controls Tests (All OS)
-```bash
 # Reboot all devices at once
 pytest -k reboot_all --browser firefox -v -s
 
-# Disable Wi-Fi on all devices at once
+# Disable / Enable / Clear Wi-Fi on all devices
 pytest -k disable_wifi --browser firefox -v -s
-
-# Enable Wi-Fi on all devices at once
 pytest -k enable_wifi --browser firefox -v -s
-
-# Clear/Forget Wi-Fi on all devices at once
 pytest -k clear_wifi --browser firefox -v -s
 ```
 
----
-
-## 📁 Step 3: Trigger Test Groups & Categories
-
-To run an **entire category, file, or marker** at once:
-
-### 1. Run All Wi-Fi Configuration Tests
+### C. Throughput Performance Tests
 ```bash
-pytest tests/configuration/test_configuration.py --browser firefox -v -s
+# Run Android Throughput tests (Both Per-Client & Intended Load)
+pytest -k throughput_android --browser firefox -v -s
+
+# Run Android Throughput tests ONLY for Per-Client load (10 Mbps)
+pytest -k "per_client and android" --browser firefox -v -s
+
+# Run Android Throughput tests ONLY for Intended load (1000 Mbps)
+pytest -k "intended and android" --browser firefox -v -s
+
+# Run all Per-Client load Throughput tests (10 Mbps across all OS types)
+pytest -k per_client --browser firefox -v -s
+
+# Run all Intended load Throughput tests (1000 Mbps across all OS types)
+pytest -k intended --browser firefox -v -s
+
+# Run entire Throughput performance suite
+pytest -m throughput --browser firefox -v -s
 ```
 
-### 2. Run All Android-Specific Controls Tests
+### D. Interoperability Performance Tests
 ```bash
-pytest tests/controls/test_android_controls.py --browser firefox -v -s
+# Run Android Interoperability tests
+pytest -k interop_android --browser firefox -v -s
+
+# Run Windows Interoperability tests
+pytest -k interop_windows --browser firefox -v -s
+
+# Run Linux Interoperability tests
+pytest -k interop_linux --browser firefox -v -s
+
+# Run Mac Interoperability tests
+pytest -k interop_mac --browser firefox -v -s
+
+# Run Interoperability tests across ALL devices simultaneously
+pytest -k interop_all --browser firefox -v -s
+
+# Run entire Interoperability performance suite (all 6 P0 scenarios)
+pytest -m interop --browser firefox -v -s
 ```
-
-### 3. Run All General Device Controls Tests
-```bash
-pytest tests/controls/test_device_controls.py --browser firefox -v -s
-```
-
-### 4. Run All Controls (Android + General)
-```bash
-pytest tests/controls/ --browser firefox -v -s
-```
-
-### 5. Run Group by Marker (`-m`)
-```bash
-# Run all Configuration marker tests
-pytest -m configuration --browser firefox -v -s
-
-# Run all Controls marker tests
-pytest -m controls --browser firefox -v -s
-
-# Run all Priority 0 (P0) critical sanity tests
-pytest -m p0 --browser firefox -v -s
-```
-
----
-
-## 🔁 Step 4: Run Repeat / Stability Tests (`pytest-repeat`)
-
-To test system stability or run soak tests over multiple iterations, use `--count=N` (where `N` is the number of repeats):
-
-### Examples:
-
-1. **Repeat Android Wi-Fi Config 5 times**:
-   ```bash
-   pytest -k configure_android --browser firefox -v -s --count=5
-   ```
-
-2. **Repeat Install App test 3 times** (each iteration performs Uninstall $\rightarrow$ Install $\rightarrow$ ADB validation):
-   ```bash
-   pytest -k install_app --browser firefox -v -s --count=3
-   ```
-
-3. **Repeat Reboot All Devices 3 times**:
-   ```bash
-   pytest -k reboot_all --browser firefox -v -s --count=3
-   ```
-
-4. **Repeat Entire Configuration Suite 5 times**:
-   ```bash
-   pytest tests/configuration/test_configuration.py --browser firefox -v -s --count=5
-   ```
 
 ---
 
-## 📊 Step 5: View Pass/Fail Reports & Screenshots
+## 🔁 Step 3: Run Repeat / Stability Tests (`pytest-repeat`)
+
+To test system stability or run soak tests over multiple iterations, use `--count=N`:
+
+```bash
+# Repeat Android Wi-Fi Config 5 times
+pytest -k configure_android --browser firefox -v -s --count=5
+
+# Repeat Throughput Android tests 3 times
+pytest -k "per_client and android" --browser firefox -v -s --count=3
+
+# Repeat Interoperability All Devices tests 3 times
+pytest -k interop_all --browser firefox -v -s --count=3
+```
+
+---
+
+## 📊 Step 4: View Pass/Fail Reports & Preserved Artifacts
 
 ### 1. Visual HTML Test Report
 After test execution, open the generated HTML report:
 - File Location: **`reports/report.html`**
-- Double-click `report.html` to view in Chrome, Edge, or Firefox.
-- Displays **Pass / Fail status**, step durations, and error logs.
+- Opening `report.html` in Chrome/Firefox displays:
+  * **Pass / Fail status**, step durations, and execution logs.
+  * Direct clickable link: **📄 PDF Report: Open throughput.pdf**
+  * Expandable box: **📋 View Test Execution & WebUI Logs**
 
-### 2. Automatic Failure Screenshots
-- If a test fails, Playwright automatically saves a full-page screenshot in **`screenshots/`**.
-- Screenshot links are directly attached inside `reports/report.html` for instant troubleshooting.
+### 2. Preserved Results & PDF Reports Directory
+Before test tab deletion, the suite automatically preserves WebUI result artifacts in:
+* **`reports/results/<instance_name>/`**
+* Contains the full test report directory and generated PDF report (`throughput.pdf` / `interop.pdf`).
+
+### 3. Automatic Failure Screenshots
+* If a test fails, Playwright automatically saves a full-page screenshot in **`screenshots/`**.
+* Screenshot links are directly attached inside `reports/report.html` for instant troubleshooting.
 
 ---
 
-## 📑 Full Commands & Short Names Cheatsheet
+## 📑 Quick Execution Cheatsheet
 
 ```bash
 # --- Install Setup ---
@@ -240,30 +243,16 @@ playwright install firefox
 
 # --- Single Test Cases ---
 pytest -k configure_android --browser firefox -v -s
-pytest -k configure_windows --browser firefox -v -s
-pytest -k configure_linux --browser firefox -v -s
-pytest -k configure_mac --browser firefox -v -s
-pytest -k configure_all --browser firefox -v -s
-
-pytest -k screen_mirror --browser firefox -v -s
 pytest -k install_app --browser firefox -v -s
-pytest -k remove_app --browser firefox -v -s
-pytest -k start_app --browser firefox -v -s
-pytest -k stop_app --browser firefox -v -s
-
 pytest -k reboot_all --browser firefox -v -s
-pytest -k disable_wifi --browser firefox -v -s
-pytest -k enable_wifi --browser firefox -v -s
-pytest -k clear_wifi --browser firefox -v -s
 
-# --- Repeat Runs ---
-pytest -k configure_android --browser firefox -v -s --count=5
-pytest -k install_app --browser firefox -v -s --count=3
-pytest -k reboot_all --browser firefox -v -s --count=3
+# --- Throughput Performance ---
+pytest -k "per_client and android" --browser firefox -v -s
+pytest -k "intended and android" --browser firefox -v -s
+pytest -m throughput --browser firefox -v -s
 
-# --- Test Groups ---
-pytest tests/configuration/test_configuration.py --browser firefox -v -s
-pytest tests/controls/test_android_controls.py --browser firefox -v -s
-pytest tests/controls/test_device_controls.py --browser firefox -v -s
-pytest tests/controls/ --browser firefox -v -s
+# --- Interoperability Performance ---
+pytest -k interop_android --browser firefox -v -s
+pytest -k interop_all --browser firefox -v -s
+pytest -m interop --browser firefox -v -s
 ```

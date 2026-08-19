@@ -10,12 +10,12 @@
 # 1. Global WebUI & Infrastructure Configuration
 # -----------------------------------------------------------------------------
 webui:
-  base_url: "http://localhost:5454"      # Interop WebUI URL
+  base_url: "http://192.168.10.96:5454"      # Interop WebUI URL
   username: "tester@lanforge.com"                          # WebUI Username
   password: "lanforge"                               # WebUI Password
 
 lanforge:
-  ip: "100.110.123.80"                        # Manager IP address
+  ip: "192.168.10.96"                        # Manager IP address
   port: "4001"                               # Manager CLI Port
   realm: 25                                  # Target Realm ID
 
@@ -110,7 +110,37 @@ logs:
 
 
 # -----------------------------------------------------------------------------
-# 9. Pytest Execution Parameters
+# 9. Throughput Test Configuration (test_throughput.py)
+# -----------------------------------------------------------------------------
+throughput:
+  durations_minutes: "1"                     # Test duration(s) in minutes (e.g. "1, 5" for multiple runs)
+  traffic_types: "tcp, udp"                 # tcp, udp
+  directions: "dl, ul, bi"                  # dl, ul, bi
+  per_client_rates_mbps: "10"               # Rate(s) for Per-Client load scenario (e.g. 10 Mbps)
+  intended_rates_mbps: "1000"               # Rate(s) for Intended load scenario (e.g. 1000 Mbps / 1 Gbps)
+  packet_size_bytes: 1500                    # Packet size in bytes
+  increment_capacity: null                   # Incremental capacity
+
+  # Results & PDF Report Storage Directory Paths
+  results_source_dir: "/home/lanforge/local/interop-webGUI/results"   # WebUI generated results directory
+  reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
+
+# -----------------------------------------------------------------------------
+# 10. Interoperability Test Configuration (test_interop.py)
+# -----------------------------------------------------------------------------
+interop:
+  durations_minutes: "1"                     # Test duration(s) in minutes (e.g. "1, 5")
+  traffic_types: "tcp, udp"                 # tcp, udp
+  directions: "dl, ul, bi"                  # dl, ul, bi
+  rates_mbps: "10"                           # Rate in Mbps per client
+  packet_size_bytes: 1500                    # Packet size in bytes
+
+  # Results & PDF Report Storage Directory Paths
+  results_source_dir: "/home/lanforge/local/interop-webGUI/results"   # WebUI generated results directory
+  reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
+
+# -----------------------------------------------------------------------------
+# 11. Pytest Execution Parameters
 # -----------------------------------------------------------------------------
 test_params:
   headless: false                            # Set true for headless execution

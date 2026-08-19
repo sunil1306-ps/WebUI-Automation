@@ -5,6 +5,7 @@ venv/
 .venv/
 
 # Legacy / Deprecated Folders & Archives
+Automation/
 Interop_Automation/
 Interop_Automation.zip
 *.zip

@@ -60,20 +60,34 @@ class Config:
                     "password": pwd
                 })
         else:
-            # Fallback default if security_profiles is missing
             profiles = [{
                 "security": "WPA2",
-                "ssid": conf_cfg.get("ssid", "tplink"),
-                "password": conf_cfg.get("password", "123456789")
+                "ssid": cls.conf_cfg.get("ssid", "tplink"),
+                "password": cls.conf_cfg.get("password", "123456789")
             }]
         return profiles
 
-    # Dynamic fallbacks for single property accesses
-    _default_prof = SECURITY_PROFILES.get("WPA2") or (list(SECURITY_PROFILES.values())[0] if SECURITY_PROFILES else {})
+    # Dynamic fallbacks for single property accesses evaluated at class definition
+    _all_sec_configs = []
+    if SECURITY_PROFILES and isinstance(SECURITY_PROFILES, dict):
+        for sec_name, sec_data in SECURITY_PROFILES.items():
+            _all_sec_configs.append({
+                "security": sec_data.get("security", sec_name),
+                "ssid": sec_data.get("ssid", "tplink"),
+                "password": sec_data.get("password", "")
+            })
+    else:
+        _all_sec_configs = [{
+            "security": "WPA2",
+            "ssid": conf_cfg.get("ssid", "tplink"),
+            "password": conf_cfg.get("password", "123456789")
+        }]
+
+    _default_prof = _all_sec_configs[0] if _all_sec_configs else {}
     SSID: str = _default_prof.get("ssid", "tplink")
     SECURITY: str = _default_prof.get("security", "WPA2")
     WIFI_PASSWORD: str = _default_prof.get("password", "123456789")
-    SECURITIES: list = [p["security"] for p in get_security_configs()]
+    SECURITIES: list = [p["security"] for p in _all_sec_configs]
 
     # Target OS list
     raw_target_os = conf_cfg.get("target_os", "Android, Windows, Linux, Mac, All Devices")
@@ -102,11 +116,107 @@ class Config:
     FILTER_CONNECTIVITY: str = flt_cfg.get("target_connectivity", "Connected")
     FILTER_APP_STATE: str = flt_cfg.get("target_app_state", "Running")
 
-    # 9. Logs
-    log_cfg = _yaml_data.get("logs", {})
-    LOG_RESOURCE: str = log_cfg.get("target_device_resource", "1.1")
+    # 9. Throughput
+    tp_cfg = _yaml_data.get("throughput", {})
+    THROUGHPUT_DURATION: int = int(tp_cfg.get("duration_minutes", 1))
+    THROUGHPUT_PACKET_SIZE: int = int(tp_cfg.get("packet_size_bytes", 1500))
+    THROUGHPUT_INCREMENT_CAPACITY: str = tp_cfg.get("increment_capacity", None)
+    RESULTS_SOURCE_DIR: str = tp_cfg.get("results_source_dir", "/home/lanforge/local/interop-webGUI/results")
+    REPORTS_TARGET_DIR: str = tp_cfg.get("reports_target_dir", "reports/results")
 
-    # 10. Execution Parameters
+    @classmethod
+    def _parse_list(cls, val, default_str):
+        raw = val if val is not None else default_str
+        if isinstance(raw, str):
+            return [x.strip() for x in raw.split(",") if x.strip()]
+        if isinstance(raw, (list, tuple)):
+            return [str(x).strip() for x in raw]
+        return [str(raw)]
+
+    @classmethod
+    def get_per_client_combinations(cls):
+        """Generates test combinations for Per-Client load scenario."""
+        durations = cls._parse_list(cls.tp_cfg.get("durations_minutes") or cls.tp_cfg.get("duration_minutes"), "1")
+        traffic_types = cls._parse_list(cls.tp_cfg.get("traffic_types"), "tcp, udp")
+        directions = cls._parse_list(cls.tp_cfg.get("directions"), "dl, ul, bi")
+        rates = cls._parse_list(cls.tp_cfg.get("per_client_rates_mbps") or cls.tp_cfg.get("rates_mbps"), "10")
+
+        combinations = []
+        for dur_str in durations:
+            dur_int = int(dur_str) if dur_str.isdigit() else 1
+            for t_type in traffic_types:
+                for dir_val in directions:
+                    for rate_str in rates:
+                        rate_int = int(rate_str) if rate_str.isdigit() else 10
+                        combinations.append({
+                            "duration": dur_int,
+                            "traffic_type": t_type.lower(),
+                            "direction": dir_val.lower(),
+                            "rate": rate_int,
+                            "load_type": "per-client",
+                            "label": f"{dur_int}m_{t_type.upper()}_{dir_val.upper()}_{rate_int}Mbps"
+                        })
+        return combinations
+
+    @classmethod
+    def get_intended_combinations(cls):
+        """Generates test combinations for Intended load scenario."""
+        durations = cls._parse_list(cls.tp_cfg.get("durations_minutes") or cls.tp_cfg.get("duration_minutes"), "1")
+        traffic_types = cls._parse_list(cls.tp_cfg.get("traffic_types"), "tcp, udp")
+        directions = cls._parse_list(cls.tp_cfg.get("directions"), "dl, ul, bi")
+        rates = cls._parse_list(cls.tp_cfg.get("intended_rates_mbps") or cls.tp_cfg.get("rates_mbps"), "1000")
+
+        combinations = []
+        for dur_str in durations:
+            dur_int = int(dur_str) if dur_str.isdigit() else 1
+            for t_type in traffic_types:
+                for dir_val in directions:
+                    for rate_str in rates:
+                        rate_int = int(rate_str) if rate_str.isdigit() else 1000
+                        combinations.append({
+                            "duration": dur_int,
+                            "traffic_type": t_type.lower(),
+                            "direction": dir_val.lower(),
+                            "rate": rate_int,
+                            "load_type": "intended",
+                            "label": f"{dur_int}m_{t_type.upper()}_{dir_val.upper()}_{rate_int}Mbps"
+                        })
+        return combinations
+
+    @classmethod
+    def get_throughput_test_combinations(cls):
+        """Returns all throughput test combinations across both Per-Client and Intended load scenarios."""
+        return cls.get_per_client_combinations() + cls.get_intended_combinations()
+
+    # 10. Interoperability Test Configuration
+    ia_cfg = _yaml_data.get("interop", {})
+    INTEROP_PACKET_SIZE: int = int(ia_cfg.get("packet_size_bytes", 1500))
+
+    @classmethod
+    def get_interop_test_combinations(cls):
+        """Generates test combinations for Interoperability performance tests."""
+        durations = cls._parse_list(cls.ia_cfg.get("durations_minutes"), "1")
+        traffic_types = cls._parse_list(cls.ia_cfg.get("traffic_types"), "tcp, udp")
+        directions = cls._parse_list(cls.ia_cfg.get("directions"), "dl, ul, bi")
+        rates = cls._parse_list(cls.ia_cfg.get("rates_mbps"), "10")
+
+        combinations = []
+        for dur_str in durations:
+            dur_int = int(dur_str) if dur_str.isdigit() else 1
+            for t_type in traffic_types:
+                for dir_val in directions:
+                    for rate_str in rates:
+                        rate_int = int(rate_str) if rate_str.isdigit() else 10
+                        combinations.append({
+                            "duration": dur_int,
+                            "traffic_type": t_type.lower(),
+                            "direction": dir_val.lower(),
+                            "rate": rate_int,
+                            "label": f"{dur_int}m_{t_type.upper()}_{dir_val.upper()}_{rate_int}Mbps"
+                        })
+        return combinations
+
+    # 11. Execution Parameters
     params_cfg = _yaml_data.get("test_params", {})
     HEADLESS: bool = os.getenv("HEADLESS", str(params_cfg.get("headless", "false"))).lower() == "true"
     DEFAULT_TIMEOUT: int = int(os.getenv("DEFAULT_TIMEOUT", params_cfg.get("timeout_ms", 30000)))

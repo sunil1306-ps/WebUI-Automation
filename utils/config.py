@@ -334,7 +334,35 @@ class Config:
                         })
         return combinations
 
-    # 14. Execution Parameters
+    # 14. Ping Test Configuration
+    ping_cfg = _yaml_data.get("ping", {})
+    PING_CUSTOM_TARGET: str = ping_cfg.get("custom_target", "www.google.com")
+    PING_DELAY_SECONDS: int = int(ping_cfg.get("packet_delay_seconds", 1))
+
+    @classmethod
+    def get_ping_test_combinations(cls):
+        """Generates test combinations for Ping latency & packet delivery performance tests."""
+        durations = cls._parse_list(cls.ping_cfg.get("durations_minutes"), "1")
+        target_types = cls._parse_list(cls.ping_cfg.get("target_types"), "port, custom")
+        delay_sec = cls.PING_DELAY_SECONDS
+        custom_target = cls.PING_CUSTOM_TARGET
+
+        combinations = []
+        for dur_str in durations:
+            dur_int = int(dur_str) if dur_str.isdigit() else 1
+            for t_type in target_types:
+                t_type_clean = t_type.strip().lower()
+                target_val = cls.UPSTREAM if t_type_clean == "port" else custom_target
+                combinations.append({
+                    "duration": dur_int,
+                    "delay_seconds": delay_sec,
+                    "target_type": t_type_clean,
+                    "target_value": target_val,
+                    "label": f"{dur_int}m_Ping_{t_type_clean.upper()}_{delay_sec}sDelay"
+                })
+        return combinations
+
+    # 15. Execution Parameters
     params_cfg = _yaml_data.get("test_params", {})
     HEADLESS: bool = os.getenv("HEADLESS", str(params_cfg.get("headless", "false"))).lower() == "true"
     DEFAULT_TIMEOUT: int = int(os.getenv("DEFAULT_TIMEOUT", params_cfg.get("timeout_ms", 30000)))

@@ -184,7 +184,20 @@ qos:
   reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
 
 # -----------------------------------------------------------------------------
-# 14. Pytest Execution Parameters
+# 14. Ping Test Configuration (test_ping.py)
+# -----------------------------------------------------------------------------
+ping:
+  target_types: "port, custom"               # Selected target types to run ("port", "custom", or "port, custom")
+  durations_minutes: "1"                     # Test duration(s) in minutes (e.g. "1, 5")
+  packet_delay_seconds: 1                    # Packet-to-packet delay in seconds (1s interval)
+  custom_target: "www.google.com"           # IP address or DNS hostname for Custom target type
+
+  # Results & PDF Report Storage Directory Paths
+  results_source_dir: "/home/lanforge/local/interop-webGUI/results"   # WebUI generated results directory
+  reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
+
+# -----------------------------------------------------------------------------
+# 15. Pytest Execution Parameters
 # -----------------------------------------------------------------------------
 test_params:
   headless: false                            # Set true for headless execution

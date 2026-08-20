@@ -2,7 +2,7 @@
 
 Welcome to the **Interop WebUI Automation Suite**! 
 
-This guide provides step-by-step instructions to set up dependencies, configure test suites, run tests via short-name commands, execute performance matrix runs (Throughput, Interoperability, Real Browser, Video Streaming, QoS), and view visual reports with embedded PDF reports and execution logs.
+This guide provides step-by-step instructions to set up dependencies, configure test suites, run tests via short-name commands, execute performance matrix runs (Throughput, Interoperability, Real Browser, Video Streaming, QoS, Ping), and view visual reports with embedded PDF reports and execution logs.
 
 ---
 
@@ -26,7 +26,7 @@ playwright install firefox
 
 ## 📌 Framework Test Structure Overview
 
-The core automation is organized into **6 Main Test Categories**:
+The core automation is organized into **7 Main Test Categories**:
 
 1. ⚙️ **Configuration Tests** (`tests/configuration/test_configuration.py`)
    - Applies Wi-Fi configuration (SSID, Security, Password) to specific OS types or all devices at once.
@@ -52,11 +52,15 @@ The core automation is organized into **6 Main Test Categories**:
    - Validates DUT QoS handling for **TCP/UDP Download, Upload, and Bidirectional** traffic using Voice (VO), Video (VI), Best Effort (BE), Background (BK) traffic classification.
    - Test cases: `test_qos_android`, `test_qos_windows`, `test_qos_linux`, `test_qos_mac`, `test_qos_all`.
 
-6. 🎬 **Video Streaming Performance Tests** (`tests/video_streaming/test_video_streaming.py`)
+6. 🏓 **Ping Latency & Packet Delivery Tests** (`tests/ping/test_ping.py`)
+   - Validates DUT latency and packet delivery using ping traffic to an **IP address (Port)** or **DNS hostname (Custom)** at a 1-second interval.
+   - Test cases: `test_ping_android`, `test_ping_windows`, `test_ping_linux`, `test_ping_mac`, `test_ping_all`.
+
+7. 🎬 **Video Streaming Performance Tests** (`tests/video_streaming/test_video_streaming.py`)
    - Validates DUT performance with real devices streaming video across **DASH**, **Progressive**, and **HLS** media sources.
    - Test cases: `test_video_streaming_android`, `test_video_streaming_windows`, `test_video_streaming_linux`, `test_video_streaming_mac`, `test_video_streaming_all`.
 
-7. 🌐 **Real Browser Performance Tests** (`tests/real_browser/test_real_browser.py`)
+8. 🌐 **Real Browser Performance Tests** (`tests/real_browser/test_real_browser.py`)
    - Validates DUT performance when real devices access target websites (e.g. `https://www.google.com`) using real browser traffic.
    - Test cases: `test_real_browser_android`, `test_real_browser_windows`, `test_real_browser_linux`, `test_real_browser_mac`, `test_real_browser_all_devices`.
 
@@ -68,62 +72,68 @@ All test parameters are managed in **one central file**: `test_data/test_config.
 Edit this file in any text editor before running tests.
 
 ```yaml
-# QoS Test Configuration
-qos:
+# Ping Test Configuration
+ping:
+  target_types: "port, custom"               # Selected target types ("port", "custom", or "port, custom")
   durations_minutes: "1"                     # Test duration(s) in minutes
-  traffic_types: "tcp, udp"                 # tcp, udp
-  directions: "dl, ul, bi"                  # dl, ul, bi
-  rates_mbps: "10"                           # Rate in Mbps per ToS
-  tos_values: "VO, VI, BE, BK"              # Voice (VO), Video (VI), Best Effort (BE), Background (BK)
+  packet_delay_seconds: 1                    # Packet to packet delay in seconds (1s interval)
+  custom_target: "www.google.com"           # IP address or DNS hostname for Custom target type
 ```
 
 ---
 
 ## 🎯 Step 2: Trigger Performance Test Suites
 
-### A. QoS (Quality of Service) Performance Tests
+### A. Ping Latency & Packet Delivery Tests
 ```bash
-# 1. Run QoS performance test for Android real devices (All 6 P0 scenarios: TCP/UDP DL, UL, BI with VO, VI, BE, BK)
+# 1. Run Ping test for Android real devices (Runs both Port IP and Custom DNS hostname targets)
+pytest -k ping_android --browser firefox -v -s
+
+# 2. Run Ping test for Windows real devices
+pytest -k ping_windows --browser firefox -v -s
+
+# 3. Run Ping test for Linux real devices
+pytest -k ping_linux --browser firefox -v -s
+
+# 4. Run Ping test for Mac real devices
+pytest -k ping_mac --browser firefox -v -s
+
+# 5. Run Ping test across ALL real devices & OS types simultaneously
+pytest -k ping_all --browser firefox -v -s
+
+# 6. Run entire Ping performance suite
+pytest -m ping --browser firefox -v -s
+```
+
+### B. QoS Performance Tests
+```bash
 pytest -k qos_android --browser firefox -v -s
-
-# 2. Run QoS performance test for Windows real devices
-pytest -k qos_windows --browser firefox -v -s
-
-# 3. Run QoS performance test for Linux real devices
-pytest -k qos_linux --browser firefox -v -s
-
-# 4. Run QoS performance test for Mac real devices
-pytest -k qos_mac --browser firefox -v -s
-
-# 5. Run QoS performance test across ALL real devices & OS types simultaneously
 pytest -k qos_all --browser firefox -v -s
-
-# 6. Run entire QoS performance suite
 pytest -m qos --browser firefox -v -s
 ```
 
-### B. Video Streaming Performance Tests
+### C. Video Streaming Performance Tests
 ```bash
 pytest -k video_streaming_android --browser firefox -v -s
 pytest -k video_streaming_all --browser firefox -v -s
 pytest -m video_streaming --browser firefox -v -s
 ```
 
-### C. Real Browser Performance Tests
+### D. Real Browser Performance Tests
 ```bash
 pytest -k real_browser_android --browser firefox -v -s
 pytest -k real_browser_all_devices --browser firefox -v -s
 pytest -m real_browser --browser firefox -v -s
 ```
 
-### D. Interoperability Performance Tests
+### E. Interoperability Performance Tests
 ```bash
 pytest -k interoperability_android --browser firefox -v -s
 pytest -k interoperability_all_devices --browser firefox -v -s
 pytest -m interop --browser firefox -v -s
 ```
 
-### E. Throughput Performance Tests
+### F. Throughput Performance Tests
 ```bash
 pytest -k "per_client and android" --browser firefox -v -s
 pytest -k "intended and android" --browser firefox -v -s
@@ -144,13 +154,18 @@ After test execution, open the generated HTML report:
 ### 2. Preserved Results & PDF Reports Directory
 Before test tab deletion, the suite automatically preserves WebUI result artifacts in:
 * **`reports/results/<instance_name>/`**
-* Contains the full test report directory and generated PDF report (`throughput.pdf` / `qos.pdf`).
+* Contains the full test report directory and generated PDF report (`throughput.pdf` / `ping.pdf`).
 
 ---
 
 ## 📑 Quick Execution Cheatsheet
 
 ```bash
+# --- Ping Performance Tests ---
+pytest -k ping_android --browser firefox -v -s
+pytest -k ping_all --browser firefox -v -s
+pytest -m ping --browser firefox -v -s
+
 # --- QoS Performance Tests ---
 pytest -k qos_android --browser firefox -v -s
 pytest -k qos_all --browser firefox -v -s

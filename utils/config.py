@@ -336,6 +336,7 @@ class Config:
 
     # 14. Ping Test Configuration
     ping_cfg = _yaml_data.get("ping", {})
+    PING_PORT_TARGET_IP: str = ping_cfg.get("port_target_ip", "")
     PING_CUSTOM_TARGET: str = ping_cfg.get("custom_target", "www.google.com")
     PING_DELAY_SECONDS: int = int(ping_cfg.get("packet_delay_seconds", 1))
 
@@ -345,6 +346,7 @@ class Config:
         durations = cls._parse_list(cls.ping_cfg.get("durations_minutes"), "1")
         target_types = cls._parse_list(cls.ping_cfg.get("target_types"), "port, custom")
         delay_sec = cls.PING_DELAY_SECONDS
+        port_ip = cls.PING_PORT_TARGET_IP or cls.UPSTREAM
         custom_target = cls.PING_CUSTOM_TARGET
 
         combinations = []
@@ -352,7 +354,7 @@ class Config:
             dur_int = int(dur_str) if dur_str.isdigit() else 1
             for t_type in target_types:
                 t_type_clean = t_type.strip().lower()
-                target_val = cls.UPSTREAM if t_type_clean == "port" else custom_target
+                target_val = port_ip if t_type_clean == "port" else custom_target
                 combinations.append({
                     "duration": dur_int,
                     "delay_seconds": delay_sec,

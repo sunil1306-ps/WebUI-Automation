@@ -190,7 +190,8 @@ ping:
   target_types: "port, custom"               # Selected target types to run ("port", "custom", or "port, custom")
   durations_minutes: "1"                     # Test duration(s) in minutes (e.g. "1, 5")
   packet_delay_seconds: 1                    # Packet-to-packet delay in seconds (1s interval)
-  custom_target: "www.google.com"           # IP address or DNS hostname for Custom target type
+  port_target_ip: "192.168.10.96"           # Upstream IP selected from dropdown when target_type is 'port'
+  custom_target: "www.google.com"           # IP address or DNS hostname filled into input when target_type is 'custom'
 
   # Results & PDF Report Storage Directory Paths
   results_source_dir: "/home/lanforge/local/interop-webGUI/results"   # WebUI generated results directory

@@ -2,7 +2,7 @@
 
 Welcome to the **Interop WebUI Automation Suite**! 
 
-This guide provides step-by-step instructions to set up dependencies, configure test suites, run tests via short-name commands, execute performance matrix runs (Throughput, Interoperability, Real Browser), and view visual reports with embedded PDF reports and execution logs.
+This guide provides step-by-step instructions to set up dependencies, configure test suites, run tests via short-name commands, execute performance matrix runs (Throughput, Interoperability, Real Browser, Video Streaming), and view visual reports with embedded PDF reports and execution logs.
 
 ---
 
@@ -48,7 +48,14 @@ The core automation is organized into **5 Main Test Categories**:
    - Test cases: `test_interoperability_android`, `test_interoperability_windows`, `test_interoperability_linux`, `test_interoperability_mac`, `test_interoperability_all_devices`.
    - All 6 P0 scenarios: TCP Download, TCP Upload, TCP Bidirectional, UDP Download, UDP Upload, UDP Bidirectional.
 
-5. 🌐 **Real Browser Performance Tests** (`tests/real_browser/test_real_browser.py`)
+5. 🎬 **Video Streaming Performance Tests** (`tests/video_streaming/test_video_streaming.py`)
+   - Validates DUT performance with real devices streaming video using **DASH**, **Progressive**, and **HLS** streaming.
+   - Test suites:
+     - `TestVideoStreamingDash` (`-m dash`): DASH streaming tests.
+     - `TestVideoStreamingProgressive` (`-m progressive`): Progressive streaming tests.
+     - `TestVideoStreamingHls` (`-m hls`): HLS streaming tests.
+
+6. 🌐 **Real Browser Performance Tests** (`tests/real_browser/test_real_browser.py`)
    - Validates DUT performance when real devices access target websites (e.g. `https://www.google.com`) using real browser traffic.
    - Test cases: `test_real_browser_android`, `test_real_browser_windows`, `test_real_browser_linux`, `test_real_browser_mac`, `test_real_browser_all_devices`.
 
@@ -58,8 +65,8 @@ The core automation is organized into **5 Main Test Categories**:
 
 | Flag | Stands For | Description & Usage | Example |
 |---|---|---|---|
-| **`-k`** | **Keyword** | Filters tests by matching **substring patterns** in test function names or file paths. | `pytest -k "real_browser_android" --browser firefox -v -s`<br>`pytest -k "interoperability_all_devices" --browser firefox -v -s` |
-| **`-m`** | **Marker** | Filters tests by `@pytest.mark.<name>` decorators applied in Python code (`p0`, `throughput`, `per_client`, `intended`, `interop`, `real_browser`, `controls`, `configuration`). | `pytest -m real_browser --browser firefox -v -s`<br>`pytest -m interop --browser firefox -v -s` |
+| **`-k`** | **Keyword** | Filters tests by matching **substring patterns** in test function names or file paths. | `pytest -k "video_streaming_dash_android" --browser firefox -v -s`<br>`pytest -k "video_streaming_hls_all_devices" --browser firefox -v -s` |
+| **`-m`** | **Marker** | Filters tests by `@pytest.mark.<name>` decorators applied in Python code (`p0`, `throughput`, `per_client`, `intended`, `interop`, `video_streaming`, `dash`, `progressive`, `hls`, `real_browser`, `controls`, `configuration`). | `pytest -m dash --browser firefox -v -s`<br>`pytest -m progressive --browser firefox -v -s`<br>`pytest -m hls --browser firefox -v -s` |
 
 ---
 
@@ -77,12 +84,12 @@ lanforge:
   ip: "192.168.10.96"                      # Manager IP
   realm: 25                                # Realm ID
 
-# 2. Real Browser Test Matrix Inputs
-real_browser:
-  target_url: "https://www.google.com"      # Target URL for Real Browser traffic
-  durations_minutes: "1"                     # Test duration(s) in minutes
-  request_counts: "1"                       # Count required (URL page load count)
-  expected_pass_fail_value: 1               # Expected Pass/Fail Value (EPFV)
+# 2. Video Streaming Test Matrix Inputs
+video_streaming:
+  video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" # Video URL
+  durations_minutes: "1"                                   # Test duration(s) in minutes
+  media_sources: "dash, progressive, hls"                 # dash, progressive, hls
+  media_qualities: "1080p"                                 # 4k, 8k, 1080p, 720p, 360p
   results_source_dir: "/home/lanforge/local/interop-webGUI/results"
   reports_target_dir: "reports/results"
 ```
@@ -91,51 +98,45 @@ real_browser:
 
 ## 🎯 Step 2: Trigger Performance Test Suites
 
-### A. Real Browser Performance Tests
+### A. Video Streaming Performance Tests (DASH, Progressive, HLS)
 ```bash
-# 1. Run Real Browser performance test for Android real devices (Google access)
+# 1. DASH Video Streaming Tests
+pytest -k video_streaming_dash_android --browser firefox -v -s
+pytest -k video_streaming_dash_all_devices --browser firefox -v -s
+pytest -m dash --browser firefox -v -s
+
+# 2. Progressive Video Streaming Tests
+pytest -k video_streaming_progressive_android --browser firefox -v -s
+pytest -k video_streaming_progressive_all_devices --browser firefox -v -s
+pytest -m progressive --browser firefox -v -s
+
+# 3. HLS Video Streaming Tests
+pytest -k video_streaming_hls_android --browser firefox -v -s
+pytest -k video_streaming_hls_all_devices --browser firefox -v -s
+pytest -m hls --browser firefox -v -s
+
+# 4. Run entire Video Streaming suite (all media sources)
+pytest -m video_streaming --browser firefox -v -s
+```
+
+### B. Real Browser Performance Tests
+```bash
 pytest -k real_browser_android --browser firefox -v -s
-
-# 2. Run Real Browser performance test for Windows real devices
-pytest -k real_browser_windows --browser firefox -v -s
-
-# 3. Run Real Browser performance test for Linux real devices
-pytest -k real_browser_linux --browser firefox -v -s
-
-# 4. Run Real Browser performance test for Mac real devices
-pytest -k real_browser_mac --browser firefox -v -s
-
-# 5. Run Real Browser performance test across ALL real devices & OS types simultaneously
 pytest -k real_browser_all_devices --browser firefox -v -s
-
-# 6. Run entire Real Browser performance suite
 pytest -m real_browser --browser firefox -v -s
 ```
 
-### B. Interoperability Performance Tests
+### C. Interoperability Performance Tests
 ```bash
-# Run Android Interoperability performance test
 pytest -k interoperability_android --browser firefox -v -s
-
-# Run Interoperability test across ALL real devices and supported OS types simultaneously
 pytest -k interoperability_all_devices --browser firefox -v -s
-
-# Run entire Interoperability performance suite (all 6 P0 scenarios)
 pytest -m interop --browser firefox -v -s
 ```
 
-### C. Throughput Performance Tests
+### D. Throughput Performance Tests
 ```bash
-# Run Android Throughput tests (Both Per-Client & Intended Load)
-pytest -k throughput_android --browser firefox -v -s
-
-# Run all Per-Client load Throughput tests (10 Mbps across all OS types)
-pytest -k per_client --browser firefox -v -s
-
-# Run all Intended load Throughput tests (1000 Mbps across all OS types)
-pytest -k intended --browser firefox -v -s
-
-# Run entire Throughput performance suite
+pytest -k "per_client and android" --browser firefox -v -s
+pytest -k "intended and android" --browser firefox -v -s
 pytest -m throughput --browser firefox -v -s
 ```
 
@@ -153,25 +154,28 @@ After test execution, open the generated HTML report:
 ### 2. Preserved Results & PDF Reports Directory
 Before test tab deletion, the suite automatically preserves WebUI result artifacts in:
 * **`reports/results/<instance_name>/`**
-* Contains the full test report directory and generated PDF report (`throughput.pdf` / `real_browser.pdf`).
+* Contains the full test report directory and generated PDF report (`throughput.pdf` / `video_streaming.pdf`).
 
 ---
 
 ## 📑 Quick Execution Cheatsheet
 
 ```bash
+# --- Video Streaming Tests ---
+pytest -m dash --browser firefox -v -s
+pytest -m progressive --browser firefox -v -s
+pytest -m hls --browser firefox -v -s
+pytest -m video_streaming --browser firefox -v -s
+
 # --- Real Browser Traffic Tests ---
 pytest -k real_browser_android --browser firefox -v -s
-pytest -k real_browser_all_devices --browser firefox -v -s
 pytest -m real_browser --browser firefox -v -s
 
 # --- Interoperability Performance Tests ---
 pytest -k interoperability_android --browser firefox -v -s
-pytest -k interoperability_all_devices --browser firefox -v -s
 pytest -m interop --browser firefox -v -s
 
 # --- Throughput Performance Tests ---
 pytest -k "per_client and android" --browser firefox -v -s
-pytest -k "intended and android" --browser firefox -v -s
 pytest -m throughput --browser firefox -v -s
 ```

@@ -153,7 +153,20 @@ real_browser:
   reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
 
 # -----------------------------------------------------------------------------
-# 12. Pytest Execution Parameters
+# 12. Video Streaming Test Configuration (test_video_streaming.py)
+# -----------------------------------------------------------------------------
+video_streaming:
+  video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" # Video URL
+  durations_minutes: "1"                                   # Test duration(s) in minutes (e.g. "1, 5")
+  media_sources: "dash, progressive, hls"                 # dash, progressive, hls
+  media_qualities: "1080p"                                 # 4k, 8k, 1080p, 720p, 360p
+
+  # Results & PDF Report Storage Directory Paths
+  results_source_dir: "/home/lanforge/local/interop-webGUI/results"   # WebUI generated results directory
+  reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
+
+# -----------------------------------------------------------------------------
+# 13. Pytest Execution Parameters
 # -----------------------------------------------------------------------------
 test_params:
   headless: false                            # Set true for headless execution

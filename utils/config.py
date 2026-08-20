@@ -242,7 +242,56 @@ class Config:
                 })
         return combinations
 
-    # 12. Execution Parameters
+    # 12. Video Streaming Test Configuration
+    vs_cfg = _yaml_data.get("video_streaming", {})
+    VIDEO_STREAMING_URL: str = vs_cfg.get("video_url", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+
+    @classmethod
+    def _get_video_combinations_by_source(cls, target_source):
+        durations = cls._parse_list(cls.vs_cfg.get("durations_minutes"), "1")
+        qualities = cls._parse_list(cls.vs_cfg.get("media_qualities"), "1080p")
+        url = cls.VIDEO_STREAMING_URL
+
+        combinations = []
+        for dur_str in durations:
+            dur_int = int(dur_str) if dur_str.isdigit() else 1
+            for q_val in qualities:
+                combinations.append({
+                    "duration": dur_int,
+                    "video_url": url,
+                    "media_source": target_source,
+                    "media_quality": q_val.lower(),
+                    "label": f"{dur_int}m_{target_source.upper()}_{q_val.upper()}"
+                })
+        return combinations
+
+    @classmethod
+    def get_video_streaming_dash_combinations(cls):
+        """Generates test combinations for DASH video streaming scenario."""
+        return cls._get_video_combinations_by_source("dash")
+
+    @classmethod
+    def get_video_streaming_progressive_combinations(cls):
+        """Generates test combinations for Progressive video streaming scenario."""
+        return cls._get_video_combinations_by_source("progressive")
+
+    @classmethod
+    def get_video_streaming_hls_combinations(cls):
+        """Generates test combinations for HLS video streaming scenario."""
+        return cls._get_video_combinations_by_source("hls")
+
+    @classmethod
+    def get_video_streaming_test_combinations(cls):
+        """Generates all configured Video Streaming performance combinations."""
+        sources = cls._parse_list(cls.vs_cfg.get("media_sources"), "dash, progressive, hls")
+        all_combos = []
+        for src in sources:
+            src_clean = src.strip().lower()
+            if src_clean in ["dash", "progressive", "hls", "smooth", "rtsp"]:
+                all_combos.extend(cls._get_video_combinations_by_source(src_clean))
+        return all_combos
+
+    # 13. Execution Parameters
     params_cfg = _yaml_data.get("test_params", {})
     HEADLESS: bool = os.getenv("HEADLESS", str(params_cfg.get("headless", "false"))).lower() == "true"
     DEFAULT_TIMEOUT: int = int(os.getenv("DEFAULT_TIMEOUT", params_cfg.get("timeout_ms", 30000)))

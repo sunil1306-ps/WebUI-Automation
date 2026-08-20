@@ -305,7 +305,36 @@ class Config:
                 all_combos.extend(cls._get_video_combinations_by_source(src_clean))
         return all_combos
 
-    # 13. Execution Parameters
+    # 13. QoS Test Configuration
+    qos_cfg = _yaml_data.get("qos", {})
+
+    @classmethod
+    def get_qos_test_combinations(cls):
+        """Generates test combinations for Quality of Service (QoS) performance tests."""
+        durations = cls._parse_list(cls.qos_cfg.get("durations_minutes"), "1")
+        traffic_types = cls._parse_list(cls.qos_cfg.get("traffic_types"), "tcp, udp")
+        directions = cls._parse_list(cls.qos_cfg.get("directions"), "dl, ul, bi")
+        rates = cls._parse_list(cls.qos_cfg.get("rates_mbps"), "10")
+        tos_values = cls._parse_list(cls.qos_cfg.get("tos_values"), "VO, VI, BE, BK")
+
+        combinations = []
+        for dur_str in durations:
+            dur_int = int(dur_str) if dur_str.isdigit() else 1
+            for t_type in traffic_types:
+                for dir_val in directions:
+                    for rate_str in rates:
+                        rate_int = int(rate_str) if rate_str.isdigit() else 10
+                        combinations.append({
+                            "duration": dur_int,
+                            "traffic_type": t_type.lower(),
+                            "direction": dir_val.lower(),
+                            "rate": rate_int,
+                            "tos_list": tos_values,
+                            "label": f"{dur_int}m_{t_type.upper()}_{dir_val.upper()}_{rate_int}Mbps"
+                        })
+        return combinations
+
+    # 14. Execution Parameters
     params_cfg = _yaml_data.get("test_params", {})
     HEADLESS: bool = os.getenv("HEADLESS", str(params_cfg.get("headless", "false"))).lower() == "true"
     DEFAULT_TIMEOUT: int = int(os.getenv("DEFAULT_TIMEOUT", params_cfg.get("timeout_ms", 30000)))

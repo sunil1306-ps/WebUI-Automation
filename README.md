@@ -2,7 +2,7 @@
 
 Welcome to the **Interop WebUI Automation Suite**! 
 
-This guide provides step-by-step instructions to set up dependencies, configure test suites, run tests via short-name commands, execute performance matrix runs (Throughput, Interoperability, Real Browser, Video Streaming), and view visual reports with embedded PDF reports and execution logs.
+This guide provides step-by-step instructions to set up dependencies, configure test suites, run tests via short-name commands, execute performance matrix runs (Throughput, Interoperability, Real Browser, Video Streaming, QoS), and view visual reports with embedded PDF reports and execution logs.
 
 ---
 
@@ -26,7 +26,7 @@ playwright install firefox
 
 ## 📌 Framework Test Structure Overview
 
-The core automation is organized into **5 Main Test Categories**:
+The core automation is organized into **6 Main Test Categories**:
 
 1. ⚙️ **Configuration Tests** (`tests/configuration/test_configuration.py`)
    - Applies Wi-Fi configuration (SSID, Security, Password) to specific OS types or all devices at once.
@@ -48,17 +48,15 @@ The core automation is organized into **5 Main Test Categories**:
    - Test cases: `test_interoperability_android`, `test_interoperability_windows`, `test_interoperability_linux`, `test_interoperability_mac`, `test_interoperability_all_devices`.
    - All 6 P0 scenarios: TCP Download, TCP Upload, TCP Bidirectional, UDP Download, UDP Upload, UDP Bidirectional.
 
-5. 🎬 **Video Streaming Performance Tests** (`tests/video_streaming/test_video_streaming.py`)
-   - Validates DUT performance with real devices streaming video across **DASH**, **Progressive**, and **HLS** media sources.
-   - Configured via `dash_url`, `progressive_url`, `hls_url` and `media_sources` in `test_config.yaml`.
-   - Test cases:
-     - `test_video_streaming_android`: Runs configured media sources on Android devices.
-     - `test_video_streaming_windows`: Runs configured media sources on Windows devices.
-     - `test_video_streaming_linux`: Runs configured media sources on Linux devices.
-     - `test_video_streaming_mac`: Runs configured media sources on Mac devices.
-     - `test_video_streaming_all`: Runs configured media sources across all real devices simultaneously.
+5. 📶 **QoS (Quality of Service) Performance Tests** (`tests/qos/test_qos.py`)
+   - Validates DUT QoS handling for **TCP/UDP Download, Upload, and Bidirectional** traffic using Voice (VO), Video (VI), Best Effort (BE), Background (BK) traffic classification.
+   - Test cases: `test_qos_android`, `test_qos_windows`, `test_qos_linux`, `test_qos_mac`, `test_qos_all`.
 
-6. 🌐 **Real Browser Performance Tests** (`tests/real_browser/test_real_browser.py`)
+6. 🎬 **Video Streaming Performance Tests** (`tests/video_streaming/test_video_streaming.py`)
+   - Validates DUT performance with real devices streaming video across **DASH**, **Progressive**, and **HLS** media sources.
+   - Test cases: `test_video_streaming_android`, `test_video_streaming_windows`, `test_video_streaming_linux`, `test_video_streaming_mac`, `test_video_streaming_all`.
+
+7. 🌐 **Real Browser Performance Tests** (`tests/real_browser/test_real_browser.py`)
    - Validates DUT performance when real devices access target websites (e.g. `https://www.google.com`) using real browser traffic.
    - Test cases: `test_real_browser_android`, `test_real_browser_windows`, `test_real_browser_linux`, `test_real_browser_mac`, `test_real_browser_all_devices`.
 
@@ -70,58 +68,62 @@ All test parameters are managed in **one central file**: `test_data/test_config.
 Edit this file in any text editor before running tests.
 
 ```yaml
-# Video Streaming Test Configuration
-video_streaming:
-  media_sources: "dash, progressive, hls"                 # Selected media source types to test
-  durations_minutes: "1"                                   # Test duration(s) in minutes
-  media_qualities: "1080p"                                 # 4k, 8k, 1080p, 720p, 360p
-
-  # Respective Video URLs for each media source type
-  dash_url: "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd"
-  progressive_url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
-  hls_url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+# QoS Test Configuration
+qos:
+  durations_minutes: "1"                     # Test duration(s) in minutes
+  traffic_types: "tcp, udp"                 # tcp, udp
+  directions: "dl, ul, bi"                  # dl, ul, bi
+  rates_mbps: "10"                           # Rate in Mbps per ToS
+  tos_values: "VO, VI, BE, BK"              # Voice (VO), Video (VI), Best Effort (BE), Background (BK)
 ```
 
 ---
 
 ## 🎯 Step 2: Trigger Performance Test Suites
 
-### A. Video Streaming Performance Tests (DASH, Progressive, HLS)
+### A. QoS (Quality of Service) Performance Tests
 ```bash
-# 1. Run Video Streaming for Android Devices (Runs all specified media_sources: DASH, Progressive, HLS)
+# 1. Run QoS performance test for Android real devices (All 6 P0 scenarios: TCP/UDP DL, UL, BI with VO, VI, BE, BK)
+pytest -k qos_android --browser firefox -v -s
+
+# 2. Run QoS performance test for Windows real devices
+pytest -k qos_windows --browser firefox -v -s
+
+# 3. Run QoS performance test for Linux real devices
+pytest -k qos_linux --browser firefox -v -s
+
+# 4. Run QoS performance test for Mac real devices
+pytest -k qos_mac --browser firefox -v -s
+
+# 5. Run QoS performance test across ALL real devices & OS types simultaneously
+pytest -k qos_all --browser firefox -v -s
+
+# 6. Run entire QoS performance suite
+pytest -m qos --browser firefox -v -s
+```
+
+### B. Video Streaming Performance Tests
+```bash
 pytest -k video_streaming_android --browser firefox -v -s
-
-# 2. Run Video Streaming for Windows Devices
-pytest -k video_streaming_windows --browser firefox -v -s
-
-# 3. Run Video Streaming for Linux Devices
-pytest -k video_streaming_linux --browser firefox -v -s
-
-# 4. Run Video Streaming for Mac Devices
-pytest -k video_streaming_mac --browser firefox -v -s
-
-# 5. Run Video Streaming across ALL Devices simultaneously
 pytest -k video_streaming_all --browser firefox -v -s
-
-# 6. Run entire Video Streaming suite
 pytest -m video_streaming --browser firefox -v -s
 ```
 
-### B. Real Browser Performance Tests
+### C. Real Browser Performance Tests
 ```bash
 pytest -k real_browser_android --browser firefox -v -s
 pytest -k real_browser_all_devices --browser firefox -v -s
 pytest -m real_browser --browser firefox -v -s
 ```
 
-### C. Interoperability Performance Tests
+### D. Interoperability Performance Tests
 ```bash
 pytest -k interoperability_android --browser firefox -v -s
 pytest -k interoperability_all_devices --browser firefox -v -s
 pytest -m interop --browser firefox -v -s
 ```
 
-### D. Throughput Performance Tests
+### E. Throughput Performance Tests
 ```bash
 pytest -k "per_client and android" --browser firefox -v -s
 pytest -k "intended and android" --browser firefox -v -s
@@ -142,13 +144,18 @@ After test execution, open the generated HTML report:
 ### 2. Preserved Results & PDF Reports Directory
 Before test tab deletion, the suite automatically preserves WebUI result artifacts in:
 * **`reports/results/<instance_name>/`**
-* Contains the full test report directory and generated PDF report (`throughput.pdf` / `video_streaming.pdf`).
+* Contains the full test report directory and generated PDF report (`throughput.pdf` / `qos.pdf`).
 
 ---
 
 ## 📑 Quick Execution Cheatsheet
 
 ```bash
+# --- QoS Performance Tests ---
+pytest -k qos_android --browser firefox -v -s
+pytest -k qos_all --browser firefox -v -s
+pytest -m qos --browser firefox -v -s
+
 # --- Video Streaming Tests ---
 pytest -k video_streaming_android --browser firefox -v -s
 pytest -k video_streaming_all --browser firefox -v -s

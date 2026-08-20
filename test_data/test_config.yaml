@@ -170,7 +170,21 @@ video_streaming:
   reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
 
 # -----------------------------------------------------------------------------
-# 13. Pytest Execution Parameters
+# 13. QoS Test Configuration (test_qos.py)
+# -----------------------------------------------------------------------------
+qos:
+  durations_minutes: "1"                     # Test duration(s) in minutes (e.g. "1, 5")
+  traffic_types: "tcp, udp"                 # tcp, udp
+  directions: "dl, ul, bi"                  # dl, ul, bi
+  rates_mbps: "10"                           # Rate in Mbps per ToS
+  tos_values: "VO, VI, BE, BK"              # Voice (VO), Video (VI), Best Effort (BE), Background (BK)
+
+  # Results & PDF Report Storage Directory Paths
+  results_source_dir: "/home/lanforge/local/interop-webGUI/results"   # WebUI generated results directory
+  reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
+
+# -----------------------------------------------------------------------------
+# 14. Pytest Execution Parameters
 # -----------------------------------------------------------------------------
 test_params:
   headless: false                            # Set true for headless execution

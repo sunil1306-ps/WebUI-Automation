@@ -216,7 +216,33 @@ class Config:
                         })
         return combinations
 
-    # 11. Execution Parameters
+    # 11. Real Browser Test Configuration
+    rb_cfg = _yaml_data.get("real_browser", {})
+    REAL_BROWSER_TARGET_URL: str = rb_cfg.get("target_url", "https://www.google.com")
+    REAL_BROWSER_EPFV: int = int(rb_cfg.get("expected_pass_fail_value", 1))
+
+    @classmethod
+    def get_real_browser_test_combinations(cls):
+        """Generates test combinations for Real Browser performance tests."""
+        durations = cls._parse_list(cls.rb_cfg.get("durations_minutes"), "1")
+        counts = cls._parse_list(cls.rb_cfg.get("request_counts"), "1")
+        url = cls.REAL_BROWSER_TARGET_URL
+
+        combinations = []
+        for dur_str in durations:
+            dur_int = int(dur_str) if dur_str.isdigit() else 1
+            for count_str in counts:
+                count_int = int(count_str) if count_str.isdigit() else 1
+                combinations.append({
+                    "duration": dur_int,
+                    "target_url": url,
+                    "count": count_int,
+                    "epfv": cls.REAL_BROWSER_EPFV,
+                    "label": f"{dur_int}m_Google_Cnt{count_int}"
+                })
+        return combinations
+
+    # 12. Execution Parameters
     params_cfg = _yaml_data.get("test_params", {})
     HEADLESS: bool = os.getenv("HEADLESS", str(params_cfg.get("headless", "false"))).lower() == "true"
     DEFAULT_TIMEOUT: int = int(os.getenv("DEFAULT_TIMEOUT", params_cfg.get("timeout_ms", 30000)))

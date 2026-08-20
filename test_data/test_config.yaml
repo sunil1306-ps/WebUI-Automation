@@ -140,7 +140,20 @@ interop:
   reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
 
 # -----------------------------------------------------------------------------
-# 11. Pytest Execution Parameters
+# 11. Real Browser Test Configuration (test_real_browser.py)
+# -----------------------------------------------------------------------------
+real_browser:
+  target_url: "https://www.google.com"      # Target URL for Real Browser traffic
+  durations_minutes: "1"                     # Test duration(s) in minutes (e.g. "1, 5")
+  request_counts: "1"                       # Count required (URL page load count)
+  expected_pass_fail_value: 1               # Expected Pass/Fail Value (EPFV)
+
+  # Results & PDF Report Storage Directory Paths
+  results_source_dir: "/home/lanforge/local/interop-webGUI/results"   # WebUI generated results directory
+  reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
+
+# -----------------------------------------------------------------------------
+# 12. Pytest Execution Parameters
 # -----------------------------------------------------------------------------
 test_params:
   headless: false                            # Set true for headless execution

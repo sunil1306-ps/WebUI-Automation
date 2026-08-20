@@ -33,7 +33,7 @@ class TestAndroidControls:
     @pytest.mark.p0
     def test_remove_app(self, page):
         """
-        Verify the interop application can be uninstalled from Android devices.
+        Verify the client application can be uninstalled from Android devices.
         """
         controls = ControlsPage(page)
         controls.select_os_filter("Android")
@@ -45,7 +45,7 @@ class TestAndroidControls:
     @pytest.mark.p0
     def test_install_app(self, page):
         """
-        Verify the interop application can be installed on Android devices.
+        Verify the client application can be installed on Android devices.
         Each iteration: Uninstall first (clean state) → then Install → validate via ADB package check.
         """
         controls = ControlsPage(page)
@@ -62,7 +62,7 @@ class TestAndroidControls:
     @pytest.mark.p0
     def test_stop_app(self, page):
         """
-        Verify the interop application can be stopped on Android devices.
+        Verify the client application can be stopped on Android devices.
         """
         controls = ControlsPage(page)
         controls.select_os_filter("Android")
@@ -73,7 +73,7 @@ class TestAndroidControls:
     @pytest.mark.p0
     def test_start_app(self, page):
         """
-        Verify the interop application can be started on Android devices.
+        Verify the client application can be started on Android devices.
         """
         controls = ControlsPage(page)
         controls.select_os_filter("Android")

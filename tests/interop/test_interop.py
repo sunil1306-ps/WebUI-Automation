@@ -57,7 +57,7 @@ class TestInterop:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("ia_cfg", Config.get_interop_test_combinations(), ids=lambda c: c["label"])
-    def test_interop_android(self, page, request, extras, ia_cfg):
+    def test_interoperability_android(self, page, request, extras, ia_cfg):
         """Verify DUT interoperability performance on all Android real devices."""
         ia_page = InteropPage(page)
         instance_name = ia_page.execute_interop_flow(
@@ -70,11 +70,11 @@ class TestInterop:
             request=request,
         )
         _attach_report_extras(page, extras)
-        print(f"[PASS] test_interop_android [{ia_cfg['label']}] completed instance: {instance_name}")
+        print(f"[PASS] test_interoperability_android [{ia_cfg['label']}] completed instance: {instance_name}")
 
     @pytest.mark.p0
     @pytest.mark.parametrize("ia_cfg", Config.get_interop_test_combinations(), ids=lambda c: c["label"])
-    def test_interop_windows(self, page, request, extras, ia_cfg):
+    def test_interoperability_windows(self, page, request, extras, ia_cfg):
         """Verify DUT interoperability performance on all Windows real devices."""
         ia_page = InteropPage(page)
         instance_name = ia_page.execute_interop_flow(
@@ -87,11 +87,11 @@ class TestInterop:
             request=request,
         )
         _attach_report_extras(page, extras)
-        print(f"[PASS] test_interop_windows [{ia_cfg['label']}] completed instance: {instance_name}")
+        print(f"[PASS] test_interoperability_windows [{ia_cfg['label']}] completed instance: {instance_name}")
 
     @pytest.mark.p0
     @pytest.mark.parametrize("ia_cfg", Config.get_interop_test_combinations(), ids=lambda c: c["label"])
-    def test_interop_linux(self, page, request, extras, ia_cfg):
+    def test_interoperability_linux(self, page, request, extras, ia_cfg):
         """Verify DUT interoperability performance on all Linux real devices."""
         ia_page = InteropPage(page)
         instance_name = ia_page.execute_interop_flow(
@@ -104,11 +104,11 @@ class TestInterop:
             request=request,
         )
         _attach_report_extras(page, extras)
-        print(f"[PASS] test_interop_linux [{ia_cfg['label']}] completed instance: {instance_name}")
+        print(f"[PASS] test_interoperability_linux [{ia_cfg['label']}] completed instance: {instance_name}")
 
     @pytest.mark.p0
     @pytest.mark.parametrize("ia_cfg", Config.get_interop_test_combinations(), ids=lambda c: c["label"])
-    def test_interop_mac(self, page, request, extras, ia_cfg):
+    def test_interoperability_mac(self, page, request, extras, ia_cfg):
         """Verify DUT interoperability performance on all Mac real devices."""
         ia_page = InteropPage(page)
         instance_name = ia_page.execute_interop_flow(
@@ -121,11 +121,11 @@ class TestInterop:
             request=request,
         )
         _attach_report_extras(page, extras)
-        print(f"[PASS] test_interop_mac [{ia_cfg['label']}] completed instance: {instance_name}")
+        print(f"[PASS] test_interoperability_mac [{ia_cfg['label']}] completed instance: {instance_name}")
 
     @pytest.mark.p0
     @pytest.mark.parametrize("ia_cfg", Config.get_interop_test_combinations(), ids=lambda c: c["label"])
-    def test_interop_all(self, page, request, extras, ia_cfg):
+    def test_interoperability_all_devices(self, page, request, extras, ia_cfg):
         """Verify DUT interoperability performance across real devices running different supported OS types."""
         ia_page = InteropPage(page)
         instance_name = ia_page.execute_interop_flow(
@@ -138,4 +138,4 @@ class TestInterop:
             request=request,
         )
         _attach_report_extras(page, extras)
-        print(f"[PASS] test_interop_all [{ia_cfg['label']}] completed instance: {instance_name}")
+        print(f"[PASS] test_interoperability_all_devices [{ia_cfg['label']}] completed instance: {instance_name}")

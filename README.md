@@ -45,7 +45,12 @@ The core automation is organized into **4 Main Test Categories**:
 
 4. 🔄 **Interoperability Performance Tests** (`tests/interop/test_interop.py`)
    - Validates DUT interoperability performance across real devices running different supported OS types.
-   - Test cases: `test_interop_android`, `test_interop_windows`, `test_interop_linux`, `test_interop_mac`, `test_interop_all`.
+   - Test cases:
+     - `test_interoperability_android`: Runs on all Android real devices.
+     - `test_interoperability_windows`: Runs on all Windows real devices.
+     - `test_interoperability_linux`: Runs on all Linux real devices.
+     - `test_interoperability_mac`: Runs on all Mac real devices.
+     - `test_interoperability_all_devices`: Runs across all real devices running different supported OS types simultaneously.
    - All 6 P0 scenarios: TCP Download, TCP Upload, TCP Bidirectional, UDP Download, UDP Upload, UDP Bidirectional.
 
 ---
@@ -54,8 +59,13 @@ The core automation is organized into **4 Main Test Categories**:
 
 | Flag | Stands For | Description & Usage | Example |
 |---|---|---|---|
-| **`-k`** | **Keyword** | Filters tests by matching **substring patterns** in test function names or file paths. Supports Boolean logic (`and`, `or`, `not`). | `pytest -k "per_client and android" --browser firefox -v -s`<br>`pytest -k "interop_android" --browser firefox -v -s` |
+| **`-k`** | **Keyword** | Filters tests by matching **substring patterns** in test function names or file paths. | `pytest -k "interoperability_android" --browser firefox -v -s`<br>`pytest -k "interoperability_all_devices" --browser firefox -v -s` |
 | **`-m`** | **Marker** | Filters tests by `@pytest.mark.<name>` decorators applied in Python code (`p0`, `throughput`, `per_client`, `intended`, `interop`, `controls`, `configuration`). | `pytest -m interop --browser firefox -v -s`<br>`pytest -m per_client --browser firefox -v -s` |
+
+> [!NOTE]
+> **Important Keyword Note**:  
+> Use `-k interoperability` or `-m interop` to run Interoperability performance tests.  
+> Using `-k install_app` runs the Android APK installation control test.
 
 ---
 
@@ -73,24 +83,7 @@ lanforge:
   ip: "192.168.10.96"                      # Manager IP
   realm: 25                                # Realm ID
 
-# 2. Wi-Fi Configuration Test Inputs
-configuration:
-  upstream: "192.168.10.96"
-  ssid: "Candela-WPA2-Test"                # Target Wi-Fi SSID
-  security: "WPA2"                         # Security Type (WPA2, WPA3, Open)
-  password: "lanforge_password_123"        # Wi-Fi Password
-
-# 3. Throughput Test Matrix Inputs
-throughput:
-  durations_minutes: "1"                   # Test duration(s) in minutes
-  traffic_types: "tcp, udp"               # tcp, udp
-  directions: "dl, ul, bi"                # dl, ul, bi
-  per_client_rates_mbps: "10"             # Rate for Per-Client load (e.g. 10 Mbps)
-  intended_rates_mbps: "1000"             # Rate for Intended load (e.g. 1000 Mbps)
-  results_source_dir: "/home/lanforge/local/interop-webGUI/results"
-  reports_target_dir: "reports/results"
-
-# 4. Interoperability Test Matrix Inputs
+# 2. Interoperability Test Matrix Inputs
 interop:
   durations_minutes: "1"                   # Test duration(s) in minutes
   traffic_types: "tcp, udp"               # tcp, udp
@@ -98,161 +91,80 @@ interop:
   rates_mbps: "10"                         # Rate in Mbps
   results_source_dir: "/home/lanforge/local/interop-webGUI/results"
   reports_target_dir: "reports/results"
-
-# 5. Execution Parameters
-test_params:
-  headless: false                          # false = visible browser, true = background
 ```
 
 ---
 
-## 🎯 Step 2: Trigger Test Cases & Performance Suites
+## 🎯 Step 2: Trigger Interoperability Performance Testcases
 
-### A. Wi-Fi Configuration Tests
+Run any Interoperability performance scenario using the explicit testcase names:
+
+### A. Run Interoperability by OS Type
 ```bash
-# Apply Wi-Fi config to Android phones only
-pytest -k configure_android --browser firefox -v -s
+# 1. Run Interoperability performance test for Android devices
+pytest -k interoperability_android --browser firefox -v -s
 
-# Apply Wi-Fi config to Windows laptops only
-pytest -k configure_windows --browser firefox -v -s
+# 2. Run Interoperability performance test for Windows devices
+pytest -k interoperability_windows --browser firefox -v -s
 
-# Apply Wi-Fi config to Linux laptops only
-pytest -k configure_linux --browser firefox -v -s
+# 3. Run Interoperability performance test for Linux devices
+pytest -k interoperability_linux --browser firefox -v -s
 
-# Apply Wi-Fi config to Mac laptops only
-pytest -k configure_mac --browser firefox -v -s
-
-# Apply Wi-Fi config to ALL OS devices at once
-pytest -k configure_all --browser firefox -v -s
+# 4. Run Interoperability performance test for Mac devices
+pytest -k interoperability_mac --browser firefox -v -s
 ```
 
-### B. Device Controls Tests
+### B. Run Interoperability Across ALL Devices & OS Types
 ```bash
-# Screen Mirror Android phones
-pytest -k screen_mirror --browser firefox -v -s
-
-# Install Interop App on Android
-pytest -k install_app --browser firefox -v -s
-
-# Remove / Uninstall Interop App from Android
-pytest -k remove_app --browser firefox -v -s
-
-# Start Interop App on Android
-pytest -k start_app --browser firefox -v -s
-
-# Stop Interop App on Android
-pytest -k stop_app --browser firefox -v -s
-
-# Reboot all devices at once
-pytest -k reboot_all --browser firefox -v -s
-
-# Disable / Enable / Clear Wi-Fi on all devices
-pytest -k disable_wifi --browser firefox -v -s
-pytest -k enable_wifi --browser firefox -v -s
-pytest -k clear_wifi --browser firefox -v -s
+# Run Interoperability test across ALL real devices and supported OS types simultaneously
+pytest -k interoperability_all_devices --browser firefox -v -s
 ```
 
-### C. Throughput Performance Tests
+### C. Run Entire Interoperability Performance Suite (All 6 P0 Scenarios)
 ```bash
-# Run Android Throughput tests (Both Per-Client & Intended Load)
-pytest -k throughput_android --browser firefox -v -s
-
-# Run Android Throughput tests ONLY for Per-Client load (10 Mbps)
-pytest -k "per_client and android" --browser firefox -v -s
-
-# Run Android Throughput tests ONLY for Intended load (1000 Mbps)
-pytest -k "intended and android" --browser firefox -v -s
-
-# Run all Per-Client load Throughput tests (10 Mbps across all OS types)
-pytest -k per_client --browser firefox -v -s
-
-# Run all Intended load Throughput tests (1000 Mbps across all OS types)
-pytest -k intended --browser firefox -v -s
-
-# Run entire Throughput performance suite
-pytest -m throughput --browser firefox -v -s
-```
-
-### D. Interoperability Performance Tests
-```bash
-# Run Android Interoperability tests
-pytest -k interop_android --browser firefox -v -s
-
-# Run Windows Interoperability tests
-pytest -k interop_windows --browser firefox -v -s
-
-# Run Linux Interoperability tests
-pytest -k interop_linux --browser firefox -v -s
-
-# Run Mac Interoperability tests
-pytest -k interop_mac --browser firefox -v -s
-
-# Run Interoperability tests across ALL devices simultaneously
-pytest -k interop_all --browser firefox -v -s
-
-# Run entire Interoperability performance suite (all 6 P0 scenarios)
+# Run all 6 P0 Interoperability scenarios (TCP/UDP DL, UL, BI) using the Pytest marker
 pytest -m interop --browser firefox -v -s
+
+# Or run by keyword
+pytest -k interoperability --browser firefox -v -s
 ```
 
 ---
 
-## 🔁 Step 3: Run Repeat / Stability Tests (`pytest-repeat`)
-
-To test system stability or run soak tests over multiple iterations, use `--count=N`:
-
-```bash
-# Repeat Android Wi-Fi Config 5 times
-pytest -k configure_android --browser firefox -v -s --count=5
-
-# Repeat Throughput Android tests 3 times
-pytest -k "per_client and android" --browser firefox -v -s --count=3
-
-# Repeat Interoperability All Devices tests 3 times
-pytest -k interop_all --browser firefox -v -s --count=3
-```
-
----
-
-## 📊 Step 4: View Pass/Fail Reports & Preserved Artifacts
+## 📊 Step 3: View Pass/Fail Reports & Preserved Artifacts
 
 ### 1. Visual HTML Test Report
 After test execution, open the generated HTML report:
 - File Location: **`reports/report.html`**
-- Opening `report.html` in Chrome/Firefox displays:
-  * **Pass / Fail status**, step durations, and execution logs.
-  * Direct clickable link: **📄 PDF Report: Open throughput.pdf**
-  * Expandable box: **📋 View Test Execution & WebUI Logs**
+- Displays **Pass / Fail status**, step durations, and execution logs.
+- Direct clickable link: **📄 PDF Report: Open throughput.pdf**
+- Expandable box: **📋 View Test Execution & WebUI Logs**
 
 ### 2. Preserved Results & PDF Reports Directory
 Before test tab deletion, the suite automatically preserves WebUI result artifacts in:
 * **`reports/results/<instance_name>/`**
 * Contains the full test report directory and generated PDF report (`throughput.pdf` / `interop.pdf`).
 
-### 3. Automatic Failure Screenshots
-* If a test fails, Playwright automatically saves a full-page screenshot in **`screenshots/`**.
-* Screenshot links are directly attached inside `reports/report.html` for instant troubleshooting.
-
 ---
 
-## 📑 Quick Execution Cheatsheet
+## 📑 Interoperability Execution Cheatsheet
 
 ```bash
-# --- Install Setup ---
-pip install -r requirements.txt
-playwright install firefox
+# --- Android Devices ---
+pytest -k interoperability_android --browser firefox -v -s
 
-# --- Single Test Cases ---
-pytest -k configure_android --browser firefox -v -s
-pytest -k install_app --browser firefox -v -s
-pytest -k reboot_all --browser firefox -v -s
+# --- Windows Devices ---
+pytest -k interoperability_windows --browser firefox -v -s
 
-# --- Throughput Performance ---
-pytest -k "per_client and android" --browser firefox -v -s
-pytest -k "intended and android" --browser firefox -v -s
-pytest -m throughput --browser firefox -v -s
+# --- Linux Devices ---
+pytest -k interoperability_linux --browser firefox -v -s
 
-# --- Interoperability Performance ---
-pytest -k interop_android --browser firefox -v -s
-pytest -k interop_all --browser firefox -v -s
+# --- Mac Devices ---
+pytest -k interoperability_mac --browser firefox -v -s
+
+# --- ALL Devices & OS Types Simultaneously ---
+pytest -k interoperability_all_devices --browser firefox -v -s
+
+# --- Entire Interoperability Suite ---
 pytest -m interop --browser firefox -v -s
 ```

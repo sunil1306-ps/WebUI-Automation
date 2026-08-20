@@ -27,9 +27,9 @@ class TestControls:
         controls.verify_screen_mirror_stream()
 
     @pytest.mark.p0
-    def test_CT_02_remove_interop_app_on_android(self, page):
+    def test_CT_02_remove_app_on_android(self, page):
         """
-        CT-02: Verify the interop application can be uninstalled from Android devices.
+        CT-02: Verify the client application can be uninstalled from Android devices.
         """
         controls = ControlsPage(page)
         controls.select_os_filter("Android")
@@ -39,9 +39,9 @@ class TestControls:
         controls.validate_app_uninstalled(Config.PACKAGE_NAME)
 
     @pytest.mark.p0
-    def test_CT_03_install_interop_app_on_android(self, page):
+    def test_CT_03_install_app_on_android(self, page):
         """
-        CT-03: Verify the interop application can be installed on Android devices.
+        CT-03: Verify the client application can be installed on Android devices.
         Each iteration: Uninstall first (clean state) → then Install.
         """
         controls = ControlsPage(page)
@@ -56,9 +56,9 @@ class TestControls:
         controls.validate_app_installed(Config.PACKAGE_NAME)
 
     @pytest.mark.p0
-    def test_CT_04_stop_interop_app_on_android(self, page):
+    def test_CT_04_stop_app_on_android(self, page):
         """
-        CT-04: Verify the interop application can be stopped on Android devices.
+        CT-04: Verify the client application can be stopped on Android devices.
         """
         controls = ControlsPage(page)
         controls.select_os_filter("Android")
@@ -67,9 +67,9 @@ class TestControls:
         controls.validate_app_stopped()
 
     @pytest.mark.p0
-    def test_CT_05_start_interop_app_on_android(self, page):
+    def test_CT_05_start_app_on_android(self, page):
         """
-        CT-05: Verify the interop application can be started on Android devices.
+        CT-05: Verify the client application can be started on Android devices.
         """
         controls = ControlsPage(page)
         controls.select_os_filter("Android")

@@ -244,13 +244,27 @@ class Config:
 
     # 12. Video Streaming Test Configuration
     vs_cfg = _yaml_data.get("video_streaming", {})
-    VIDEO_STREAMING_URL: str = vs_cfg.get("video_url", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    DASH_URL: str = vs_cfg.get("dash_url", "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd")
+    PROGRESSIVE_URL: str = vs_cfg.get("progressive_url", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4")
+    HLS_URL: str = vs_cfg.get("hls_url", "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8")
+
+    @classmethod
+    def get_url_for_media_source(cls, target_source: str) -> str:
+        """Returns the configured URL for a specific media source type."""
+        src = target_source.strip().lower()
+        if src == "dash":
+            return cls.DASH_URL or cls.vs_cfg.get("dash_url", "")
+        elif src == "progressive":
+            return cls.PROGRESSIVE_URL or cls.vs_cfg.get("progressive_url", "")
+        elif src == "hls":
+            return cls.HLS_URL or cls.vs_cfg.get("hls_url", "")
+        return cls.vs_cfg.get("video_url", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
 
     @classmethod
     def _get_video_combinations_by_source(cls, target_source):
         durations = cls._parse_list(cls.vs_cfg.get("durations_minutes"), "1")
         qualities = cls._parse_list(cls.vs_cfg.get("media_qualities"), "1080p")
-        url = cls.VIDEO_STREAMING_URL
+        url = cls.get_url_for_media_source(target_source)
 
         combinations = []
         for dur_str in durations:

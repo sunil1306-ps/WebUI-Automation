@@ -156,10 +156,14 @@ real_browser:
 # 12. Video Streaming Test Configuration (test_video_streaming.py)
 # -----------------------------------------------------------------------------
 video_streaming:
-  video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" # Video URL
+  media_sources: "dash, progressive, hls"                 # Selected media source types (e.g. "dash", "progressive, hls", or "dash, progressive, hls")
   durations_minutes: "1"                                   # Test duration(s) in minutes (e.g. "1, 5")
-  media_sources: "dash, progressive, hls"                 # dash, progressive, hls
   media_qualities: "1080p"                                 # 4k, 8k, 1080p, 720p, 360p
+
+  # Respective Video URLs for each media source type
+  dash_url: "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd"
+  progressive_url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+  hls_url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
 
   # Results & PDF Report Storage Directory Paths
   results_source_dir: "/home/lanforge/local/interop-webGUI/results"   # WebUI generated results directory

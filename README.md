@@ -49,24 +49,18 @@ The core automation is organized into **5 Main Test Categories**:
    - All 6 P0 scenarios: TCP Download, TCP Upload, TCP Bidirectional, UDP Download, UDP Upload, UDP Bidirectional.
 
 5. 🎬 **Video Streaming Performance Tests** (`tests/video_streaming/test_video_streaming.py`)
-   - Validates DUT performance with real devices streaming video using **DASH**, **Progressive**, and **HLS** streaming.
-   - Test suites:
-     - `TestVideoStreamingDash` (`-m dash`): DASH streaming tests.
-     - `TestVideoStreamingProgressive` (`-m progressive`): Progressive streaming tests.
-     - `TestVideoStreamingHls` (`-m hls`): HLS streaming tests.
+   - Validates DUT performance with real devices streaming video across **DASH**, **Progressive**, and **HLS** media sources.
+   - Configured via `dash_url`, `progressive_url`, `hls_url` and `media_sources` in `test_config.yaml`.
+   - Test cases:
+     - `test_video_streaming_android`: Runs configured media sources on Android devices.
+     - `test_video_streaming_windows`: Runs configured media sources on Windows devices.
+     - `test_video_streaming_linux`: Runs configured media sources on Linux devices.
+     - `test_video_streaming_mac`: Runs configured media sources on Mac devices.
+     - `test_video_streaming_all`: Runs configured media sources across all real devices simultaneously.
 
 6. 🌐 **Real Browser Performance Tests** (`tests/real_browser/test_real_browser.py`)
    - Validates DUT performance when real devices access target websites (e.g. `https://www.google.com`) using real browser traffic.
    - Test cases: `test_real_browser_android`, `test_real_browser_windows`, `test_real_browser_linux`, `test_real_browser_mac`, `test_real_browser_all_devices`.
-
----
-
-## 💡 Understanding Pytest Flags (`-k` vs `-m`)
-
-| Flag | Stands For | Description & Usage | Example |
-|---|---|---|---|
-| **`-k`** | **Keyword** | Filters tests by matching **substring patterns** in test function names or file paths. | `pytest -k "video_streaming_dash_android" --browser firefox -v -s`<br>`pytest -k "video_streaming_hls_all_devices" --browser firefox -v -s` |
-| **`-m`** | **Marker** | Filters tests by `@pytest.mark.<name>` decorators applied in Python code (`p0`, `throughput`, `per_client`, `intended`, `interop`, `video_streaming`, `dash`, `progressive`, `hls`, `real_browser`, `controls`, `configuration`). | `pytest -m dash --browser firefox -v -s`<br>`pytest -m progressive --browser firefox -v -s`<br>`pytest -m hls --browser firefox -v -s` |
 
 ---
 
@@ -76,22 +70,16 @@ All test parameters are managed in **one central file**: `test_data/test_config.
 Edit this file in any text editor before running tests.
 
 ```yaml
-# 1. WebUI & Manager Settings
-webui:
-  base_url: "http://192.168.10.96:5454"    # WebUI Address
-
-lanforge:
-  ip: "192.168.10.96"                      # Manager IP
-  realm: 25                                # Realm ID
-
-# 2. Video Streaming Test Matrix Inputs
+# Video Streaming Test Configuration
 video_streaming:
-  video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" # Video URL
+  media_sources: "dash, progressive, hls"                 # Selected media source types to test
   durations_minutes: "1"                                   # Test duration(s) in minutes
-  media_sources: "dash, progressive, hls"                 # dash, progressive, hls
   media_qualities: "1080p"                                 # 4k, 8k, 1080p, 720p, 360p
-  results_source_dir: "/home/lanforge/local/interop-webGUI/results"
-  reports_target_dir: "reports/results"
+
+  # Respective Video URLs for each media source type
+  dash_url: "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd"
+  progressive_url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+  hls_url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
 ```
 
 ---
@@ -100,22 +88,22 @@ video_streaming:
 
 ### A. Video Streaming Performance Tests (DASH, Progressive, HLS)
 ```bash
-# 1. DASH Video Streaming Tests
-pytest -k video_streaming_dash_android --browser firefox -v -s
-pytest -k video_streaming_dash_all_devices --browser firefox -v -s
-pytest -m dash --browser firefox -v -s
+# 1. Run Video Streaming for Android Devices (Runs all specified media_sources: DASH, Progressive, HLS)
+pytest -k video_streaming_android --browser firefox -v -s
 
-# 2. Progressive Video Streaming Tests
-pytest -k video_streaming_progressive_android --browser firefox -v -s
-pytest -k video_streaming_progressive_all_devices --browser firefox -v -s
-pytest -m progressive --browser firefox -v -s
+# 2. Run Video Streaming for Windows Devices
+pytest -k video_streaming_windows --browser firefox -v -s
 
-# 3. HLS Video Streaming Tests
-pytest -k video_streaming_hls_android --browser firefox -v -s
-pytest -k video_streaming_hls_all_devices --browser firefox -v -s
-pytest -m hls --browser firefox -v -s
+# 3. Run Video Streaming for Linux Devices
+pytest -k video_streaming_linux --browser firefox -v -s
 
-# 4. Run entire Video Streaming suite (all media sources)
+# 4. Run Video Streaming for Mac Devices
+pytest -k video_streaming_mac --browser firefox -v -s
+
+# 5. Run Video Streaming across ALL Devices simultaneously
+pytest -k video_streaming_all --browser firefox -v -s
+
+# 6. Run entire Video Streaming suite
 pytest -m video_streaming --browser firefox -v -s
 ```
 
@@ -162,9 +150,8 @@ Before test tab deletion, the suite automatically preserves WebUI result artifac
 
 ```bash
 # --- Video Streaming Tests ---
-pytest -m dash --browser firefox -v -s
-pytest -m progressive --browser firefox -v -s
-pytest -m hls --browser firefox -v -s
+pytest -k video_streaming_android --browser firefox -v -s
+pytest -k video_streaming_all --browser firefox -v -s
 pytest -m video_streaming --browser firefox -v -s
 
 # --- Real Browser Traffic Tests ---

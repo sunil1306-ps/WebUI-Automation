@@ -14,7 +14,7 @@ from pages.video_streaming_page import VideoStreamingPage
 from utils.config import Config
 
 
-def _attach_report_extras(page, extras):
+def _attach_report_extras(page, extras=None):
     """Helper to attach PDF report link and test logs directly to pytest-html extras fixture."""
     if not extras:
         return
@@ -57,7 +57,7 @@ class TestVideoStreaming:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_android(self, page, request, extras, vs_cfg):
+    def test_video_streaming_android(self, page, request, vs_cfg, extras=None):
         """Verify Video Streaming performance on all Android real devices for configured media source."""
         vs_page = VideoStreamingPage(page)
         instance_name = vs_page.execute_video_streaming_flow(
@@ -74,7 +74,7 @@ class TestVideoStreaming:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_windows(self, page, request, extras, vs_cfg):
+    def test_video_streaming_windows(self, page, request, vs_cfg, extras=None):
         """Verify Video Streaming performance on all Windows real devices for configured media source."""
         vs_page = VideoStreamingPage(page)
         instance_name = vs_page.execute_video_streaming_flow(
@@ -91,7 +91,7 @@ class TestVideoStreaming:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_linux(self, page, request, extras, vs_cfg):
+    def test_video_streaming_linux(self, page, request, vs_cfg, extras=None):
         """Verify Video Streaming performance on all Linux real devices for configured media source."""
         vs_page = VideoStreamingPage(page)
         instance_name = vs_page.execute_video_streaming_flow(
@@ -108,7 +108,7 @@ class TestVideoStreaming:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_mac(self, page, request, extras, vs_cfg):
+    def test_video_streaming_mac(self, page, request, vs_cfg, extras=None):
         """Verify Video Streaming performance on all Mac real devices for configured media source."""
         vs_page = VideoStreamingPage(page)
         instance_name = vs_page.execute_video_streaming_flow(
@@ -125,7 +125,7 @@ class TestVideoStreaming:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_all(self, page, request, extras, vs_cfg):
+    def test_video_streaming_all(self, page, request, vs_cfg, extras=None):
         """Verify Video Streaming performance across real devices running different supported OS types."""
         vs_page = VideoStreamingPage(page)
         instance_name = vs_page.execute_video_streaming_flow(
@@ -142,7 +142,7 @@ class TestVideoStreaming:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_all_devices(self, page, request, extras, vs_cfg):
+    def test_video_streaming_all_devices(self, page, request, vs_cfg, extras=None):
         """Alias for test_video_streaming_all."""
         vs_page = VideoStreamingPage(page)
         instance_name = vs_page.execute_video_streaming_flow(

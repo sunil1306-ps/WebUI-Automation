@@ -136,10 +136,22 @@ class Config:
     @classmethod
     def get_per_client_combinations(cls):
         """Generates test combinations for Per-Client load scenario."""
+        # If intended_rates_mbps is configured but per_client_rates_mbps is not, treat per-client as disabled
+        if "intended_rates_mbps" in cls.tp_cfg and "per_client_rates_mbps" not in cls.tp_cfg:
+            return [{"label": "disabled", "dummy": True}]
+
+        rates_val = cls.tp_cfg.get("per_client_rates_mbps")
+        if rates_val is None:
+            # If both rate keys are absent, fallback to default "10"
+            if "intended_rates_mbps" not in cls.tp_cfg:
+                rates_val = "10"
+            else:
+                return [{"label": "disabled", "dummy": True}]
+
         durations = cls._parse_list(cls.tp_cfg.get("durations_minutes") or cls.tp_cfg.get("duration_minutes"), "1")
         traffic_types = cls._parse_list(cls.tp_cfg.get("traffic_types"), "tcp, udp")
         directions = cls._parse_list(cls.tp_cfg.get("directions"), "dl, ul, bi")
-        rates = cls._parse_list(cls.tp_cfg.get("per_client_rates_mbps") or cls.tp_cfg.get("rates_mbps"), "10")
+        rates = cls._parse_list(rates_val, "10")
 
         combinations = []
         for dur_str in durations:
@@ -161,10 +173,22 @@ class Config:
     @classmethod
     def get_intended_combinations(cls):
         """Generates test combinations for Intended load scenario."""
+        # If per_client_rates_mbps is configured but intended_rates_mbps is not, treat intended as disabled
+        if "per_client_rates_mbps" in cls.tp_cfg and "intended_rates_mbps" not in cls.tp_cfg:
+            return [{"label": "disabled", "dummy": True}]
+
+        rates_val = cls.tp_cfg.get("intended_rates_mbps")
+        if rates_val is None:
+            # If both rate keys are absent, fallback to default "1000"
+            if "per_client_rates_mbps" not in cls.tp_cfg:
+                rates_val = "1000"
+            else:
+                return [{"label": "disabled", "dummy": True}]
+
         durations = cls._parse_list(cls.tp_cfg.get("durations_minutes") or cls.tp_cfg.get("duration_minutes"), "1")
         traffic_types = cls._parse_list(cls.tp_cfg.get("traffic_types"), "tcp, udp")
         directions = cls._parse_list(cls.tp_cfg.get("directions"), "dl, ul, bi")
-        rates = cls._parse_list(cls.tp_cfg.get("intended_rates_mbps") or cls.tp_cfg.get("rates_mbps"), "1000")
+        rates = cls._parse_list(rates_val, "1000")
 
         combinations = []
         for dur_str in durations:

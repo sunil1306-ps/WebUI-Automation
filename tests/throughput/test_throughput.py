@@ -14,6 +14,15 @@ from pages.throughput_page import ThroughputPage
 from utils.config import Config
 
 
+@pytest.fixture(autouse=True)
+def skip_if_disabled(request):
+    """Automatically skip tests if the throughput configuration scenario is disabled."""
+    if "tp_cfg" in request.fixturenames:
+        tp_cfg = request.getfixturevalue("tp_cfg")
+        if tp_cfg and isinstance(tp_cfg, dict) and tp_cfg.get("dummy"):
+            pytest.skip("Throughput scenario is disabled in configuration.")
+
+
 def _attach_report_extras(page, extras):
     """Helper to attach PDF report link and test logs directly to pytest-html extras fixture."""
     if not extras:

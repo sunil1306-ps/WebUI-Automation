@@ -12,8 +12,8 @@ class LanforgeHelper:
     @staticmethod
     def run_ssh_cmd(cmd: str) -> str:
         """Execute a command on the LANforge machine via SSH and return stdout."""
-        ssh_target = f"lanforge@{Config.UPSTREAM}"  # Config.UPSTREAM is usually the LANforge manager IP/hostname
-        if not ssh_target or "@" not in ssh_target:
+        ssh_target = f"lanforge@{Config.LANFORGE_IP}"  # Connect to the LANforge Manager IP
+        if not Config.LANFORGE_IP or not ssh_target or "@" not in ssh_target:
             # Fallback to standard ct521b-da65
             ssh_target = "lanforge@ct521b-da65"
 

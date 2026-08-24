@@ -16,27 +16,31 @@ class LanforgeHelper:
         if not endpoint.startswith("/"):
             endpoint = "/" + endpoint
 
-        # Query locally since tests run on the LANforge machine itself
-        url = f"http://localhost:8080{endpoint}"
-        try:
-            req = urllib.request.Request(url, headers={'Accept': 'application/json'})
-            with urllib.request.urlopen(req, timeout=5) as response:
-                body = response.read().decode('utf-8')
-                return json.loads(body)
-        except urllib.error.URLError as e:
-            # Fallback to Config.LANFORGE_IP if localhost is not bound
-            url_fallback = f"http://{Config.LANFORGE_IP}:8080{endpoint}"
+        # Try localhost first, then fallback to Config.LANFORGE_IP
+        targets = ["localhost", Config.LANFORGE_IP]
+        
+        for target in targets:
+            url = f"http://{target}:8080{endpoint}"
             try:
-                req = urllib.request.Request(url_fallback, headers={'Accept': 'application/json'})
+                req = urllib.request.Request(url, headers={'Accept': 'application/json'})
                 with urllib.request.urlopen(req, timeout=5) as response:
                     body = response.read().decode('utf-8')
                     return json.loads(body)
-            except Exception as ex:
-                print(f"[WARNING] Local HTTP GET failed for {endpoint}: {e} (Fallback: {ex})")
-                return {}
-        except Exception as e:
-            print(f"[WARNING] HTTP GET failed for {endpoint}: {e}")
-            return {}
+            except urllib.error.HTTPError as e:
+                # LANforge REST API returns response payload (like status NOT_FOUND) on non-200 HTTP codes (like 404/400)
+                try:
+                    body = e.read().decode('utf-8')
+                    data = json.loads(body)
+                    if data:
+                        return data
+                except Exception:
+                    pass
+            except Exception:
+                # Catch connection refused, timeouts, or DNS errors and try next target
+                pass
+        
+        print(f"[WARNING] Local HTTP GET query failed for {endpoint}")
+        return {}
 
     @classmethod
     def get_layer3_cross_connects(cls) -> list:

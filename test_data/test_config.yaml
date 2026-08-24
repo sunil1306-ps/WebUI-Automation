@@ -198,7 +198,44 @@ ping:
   reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
 
 # -----------------------------------------------------------------------------
-# 15. Pytest Execution Parameters
+# 15. Mixed Traffic Test Configuration (test_mixed_traffic.py)
+# -----------------------------------------------------------------------------
+mixed_traffic:
+  execution_types: "series, parallel"        # Selected execution types to run ("series", "parallel", or "series, parallel")
+  tests_to_select: "ping, qos, ftp, http, multicast" # Selected sub-tests (comma-separated, default all 5)
+  parallel_duration_minutes: "1"             # Duration for parallel execution (e.g. "1")
+  
+  # Ping Sub-test Parameters
+  ping_target: "192.168.10.96"               # Target IP or hostname
+  ping_interval_seconds: 1                   # Packet interval in seconds
+  ping_duration_minutes: 1                   # Ping duration for series execution
+  
+  # QoS Sub-test Parameters
+  qos_tos: "VO, VI, BE, BK"                  # VO, VI, BE, BK
+  qos_traffic_type: "tcp"                    # tcp, udp
+  qos_direction: "dl"                        # dl, ul, bi
+  qos_rate_mbps: 10                          # QOS rate in Mbps
+  qos_duration_minutes: 1                    # QOS duration for series execution
+  
+  # FTP Sub-test Parameters
+  ftp_file_size_mb: 100                      # File size in MB
+  ftp_duration_minutes: 1                   # FTP duration for series execution
+  
+  # HTTP Sub-test Parameters
+  http_file_size_mb: 50                      # File size in MB
+  http_duration_minutes: 1                   # HTTP duration for series execution
+  
+  # Multicast Sub-test Parameters
+  multicast_tos: "VI"                        # VO, VI, BE, or BK
+  multicast_rate_mbps: 10                    # Rate in Mbps
+  multicast_duration_minutes: 1              # Multicast duration for series execution
+
+  # Results & PDF Report Storage Directory Paths
+  results_source_dir: "/home/lanforge/local/interop-webGUI/results"   # WebUI generated results directory
+  reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
+
+# -----------------------------------------------------------------------------
+# 16. Pytest Execution Parameters
 # -----------------------------------------------------------------------------
 test_params:
   headless: false                            # Set true for headless execution

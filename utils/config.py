@@ -364,7 +364,68 @@ class Config:
                 })
         return combinations
 
-    # 15. Execution Parameters
+    # 15. Mixed Traffic Test Configuration
+    mt_cfg = _yaml_data.get("mixed_traffic", {})
+
+    @classmethod
+    def get_mixed_traffic_test_combinations(cls):
+        """Generates test combinations for Mixed Traffic performance tests."""
+        execution_types = cls._parse_list(cls.mt_cfg.get("execution_types"), "series, parallel")
+        tests_list = cls._parse_list(cls.mt_cfg.get("tests_to_select"), "ping, qos, ftp, http, multicast")
+        
+        # Parallel duration
+        p_dur_str = cls.mt_cfg.get("parallel_duration_minutes", "1")
+        p_dur = int(p_dur_str) if str(p_dur_str).isdigit() else 1
+
+        # Sub-test params
+        ping_params = {
+            "target": cls.mt_cfg.get("ping_target", cls.UPSTREAM),
+            "interval": int(cls.mt_cfg.get("ping_interval_seconds", 1)),
+            "duration": int(cls.mt_cfg.get("ping_duration_minutes", 1)),
+        }
+
+        qos_params = {
+            "tos_list": cls._parse_list(cls.mt_cfg.get("qos_tos"), "VO, VI, BE, BK"),
+            "traffic_type": cls.mt_cfg.get("qos_traffic_type", "tcp"),
+            "direction": cls.mt_cfg.get("qos_direction", "dl"),
+            "rate": int(cls.mt_cfg.get("qos_rate_mbps", 10)),
+            "duration": int(cls.mt_cfg.get("qos_duration_minutes", 1)),
+        }
+
+        ftp_params = {
+            "file_size": int(cls.mt_cfg.get("ftp_file_size_mb", 100)),
+            "duration": int(cls.mt_cfg.get("ftp_duration_minutes", 1)),
+        }
+
+        http_params = {
+            "file_size": int(cls.mt_cfg.get("http_file_size_mb", 50)),
+            "duration": int(cls.mt_cfg.get("http_duration_minutes", 1)),
+        }
+
+        mc_params = {
+            "tos": cls.mt_cfg.get("multicast_tos", "VI"),
+            "rate": int(cls.mt_cfg.get("multicast_rate_mbps", 10)),
+            "duration": int(cls.mt_cfg.get("multicast_duration_minutes", 1)),
+        }
+
+        combinations = []
+        for exec_type in execution_types:
+            exec_clean = exec_type.strip().lower()
+            if exec_clean in ["series", "parallel"]:
+                combinations.append({
+                    "exec_type": exec_clean,
+                    "parallel_duration": p_dur,
+                    "tests_list": tests_list,
+                    "ping_params": ping_params,
+                    "qos_params": qos_params,
+                    "ftp_params": ftp_params,
+                    "http_params": http_params,
+                    "mc_params": mc_params,
+                    "label": f"Mixed_{exec_clean.upper()}"
+                })
+        return combinations
+
+    # 16. Execution Parameters
     params_cfg = _yaml_data.get("test_params", {})
     HEADLESS: bool = os.getenv("HEADLESS", str(params_cfg.get("headless", "false"))).lower() == "true"
     DEFAULT_TIMEOUT: int = int(os.getenv("DEFAULT_TIMEOUT", params_cfg.get("timeout_ms", 30000)))

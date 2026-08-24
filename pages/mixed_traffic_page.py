@@ -613,6 +613,9 @@ class MixedTrafficPage(BasePage):
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         instance_name = f"MT_{clean_exec}_{clean_os}_{timestamp}"
 
+        # Enter Instance Name
+        self.page.locator(self.INSTANCE_NAME_INPUT).fill(str(instance_name))
+
         # 1. Set Upstream Port
         self.set_upstream_port(upstream_ip)
 

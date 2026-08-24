@@ -235,7 +235,25 @@ mixed_traffic:
   reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
 
 # -----------------------------------------------------------------------------
-# 16. Pytest Execution Parameters
+# 16. Port Reset Test Configuration (test_port_reset.py)
+# -----------------------------------------------------------------------------
+port_reset:
+  dut_name: "AP"                             # DUT name placeholder
+  reset_counts: "5"                          # Comma-separated list of resets count (e.g. "5")
+  reset_intervals_seconds: "10"              # Comma-separated list of reset intervals in seconds (e.g. "10")
+  android_releases: "11, 12, 13, 14, 15, 16" # Target Android SDK versions to check in the form
+
+  # Wi-Fi details (if empty, uses config-wide SSID, security, password)
+  ssid: ""
+  security: ""
+  password: ""
+
+  # Results & PDF Report Storage Directory Paths
+  results_source_dir: "/home/lanforge/local/interop-webGUI/results"   # WebUI generated results directory
+  reports_target_dir: "reports/results"                               # Project target directory to preserve results & reports
+
+# -----------------------------------------------------------------------------
+# 17. Pytest Execution Parameters
 # -----------------------------------------------------------------------------
 test_params:
   headless: false                            # Set true for headless execution

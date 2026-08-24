@@ -2,7 +2,7 @@
 
 Welcome to the **Interop WebUI Automation Suite**! 
 
-This guide provides step-by-step instructions to set up dependencies, configure test suites, run tests via short-name commands, execute performance matrix runs (Throughput, Interoperability, Real Browser, Video Streaming, QoS, Ping, Mixed Traffic), and view visual reports with embedded PDF reports and execution logs.
+This guide provides step-by-step instructions to set up dependencies, configure test suites, run tests via short-name commands, execute performance matrix runs (Throughput, Interoperability, Real Browser, Video Streaming, QoS, Ping, Mixed Traffic, Port Reset), and view visual reports with embedded PDF reports and execution logs.
 
 ---
 
@@ -26,7 +26,7 @@ playwright install firefox
 
 ## 📌 Framework Test Structure Overview
 
-The core automation is organized into **8 Main Test Categories**:
+The core automation is organized into **9 Main Test Categories**:
 
 1. ⚙️ **Configuration Tests** (`tests/configuration/test_configuration.py`)
    - Applies Wi-Fi configuration (SSID, Security, Password) to specific OS types or all devices at once.
@@ -68,6 +68,10 @@ The core automation is organized into **8 Main Test Categories**:
    - Validates DUT performance when all supported traffic types (Ping, QoS, FTP, HTTP, Multicast) are executed sequentially ("series") or concurrently ("parallel") across real devices.
    - Test cases: `test_mixed_traffic_android`, `test_mixed_traffic_windows`, `test_mixed_traffic_linux`, `test_mixed_traffic_mac`, `test_mixed_traffic_all`.
 
+10. 🔌 **Port Reset Tests** (`tests/port_reset/test_port_reset.py`)
+    - Validates DUT behavior when real-device ports are reset and verifies that the devices recover to expected operational state.
+    - Test cases: `test_port_reset_android`, `test_port_reset_windows`, `test_port_reset_linux`, `test_port_reset_mac`, `test_port_reset_all`.
+
 ---
 
 ## ⚙️ Step 1: Configure Settings (`test_config.yaml`)
@@ -76,68 +80,76 @@ All test parameters are managed in **one central file**: `test_data/test_config.
 Edit this file in any text editor before running tests.
 
 ```yaml
-# Mixed Traffic Configuration Example
-mixed_traffic:
-  execution_types: "series, parallel"        # Selected execution types to run ("series", "parallel", or "series, parallel")
-  tests_to_select: "ping, qos, ftp, http, multicast" # Selected sub-tests (comma-separated, default all 5)
-  parallel_duration_minutes: "1"             # Duration for parallel execution (e.g. "1")
+# Port Reset Configuration Example
+port_reset:
+  dut_name: "AP"
+  reset_counts: "5"
+  reset_intervals_seconds: "10"
+  android_releases: "11, 12, 13, 14, 15, 16"
 ```
 
 ---
 
 ## 🎯 Step 2: Trigger Performance Test Suites
 
-### A. Mixed Traffic Performance Tests
+### A. Port Reset Tests
 ```bash
-# 1. Run Mixed Traffic test for Android real devices (runs both series and parallel execution if configured)
+# 1. Run Port Reset test for Android real devices
+pytest -k port_reset_android --browser firefox -v -s
+
+# 2. Run Port Reset test for Windows real devices
+pytest -k port_reset_windows --browser firefox -v -s
+
+# 3. Run Port Reset test across ALL real devices & OS types simultaneously
+pytest -k port_reset_all --browser firefox -v -s
+
+# 4. Run entire Port Reset performance suite
+pytest -m port_reset --browser firefox -v -s
+```
+
+### B. Mixed Traffic Performance Tests
+```bash
 pytest -k mixed_traffic_android --browser firefox -v -s
-
-# 2. Run Mixed Traffic test for Windows real devices
-pytest -k mixed_traffic_windows --browser firefox -v -s
-
-# 3. Run Mixed Traffic test across ALL real devices & OS types simultaneously
 pytest -k mixed_traffic_all --browser firefox -v -s
-
-# 4. Run entire Mixed Traffic performance suite
 pytest -m mixed_traffic --browser firefox -v -s
 ```
 
-### B. Ping Latency & Packet Delivery Tests
+### C. Ping Latency & Packet Delivery Tests
 ```bash
 pytest -k ping_android --browser firefox -v -s
 pytest -k ping_all --browser firefox -v -s
 pytest -m ping --browser firefox -v -s
 ```
 
-### C. QoS Performance Tests
+### D. QoS Performance Tests
 ```bash
 pytest -k qos_android --browser firefox -v -s
 pytest -k qos_all --browser firefox -v -s
 pytest -m qos --browser firefox -v -s
 ```
 
-### D. Video Streaming Performance Tests
+### E. Video Streaming Performance Tests
 ```bash
 pytest -k video_streaming_android --browser firefox -v -s
 pytest -k video_streaming_all --browser firefox -v -s
 pytest -m video_streaming --browser firefox -v -s
 ```
 
-### E. Real Browser Performance Tests
+### F. Real Browser Performance Tests
 ```bash
 pytest -k real_browser_android --browser firefox -v -s
 pytest -k real_browser_all_devices --browser firefox -v -s
 pytest -m real_browser --browser firefox -v -s
 ```
 
-### F. Interoperability Performance Tests
+### G. Interoperability Performance Tests
 ```bash
 pytest -k interoperability_android --browser firefox -v -s
 pytest -k interoperability_all_devices --browser firefox -v -s
 pytest -m interop --browser firefox -v -s
 ```
 
-### G. Throughput Performance Tests
+### H. Throughput Performance Tests
 ```bash
 pytest -k "per_client and android" --browser firefox -v -s
 pytest -k "intended and android" --browser firefox -v -s
@@ -165,6 +177,11 @@ Before test tab deletion, the suite automatically preserves WebUI result artifac
 ## 📑 Quick Execution Cheatsheet
 
 ```bash
+# --- Port Reset Tests ---
+pytest -k port_reset_android --browser firefox -v -s
+pytest -k port_reset_all --browser firefox -v -s
+pytest -m port_reset --browser firefox -v -s
+
 # --- Mixed Traffic Performance Tests ---
 pytest -k mixed_traffic_android --browser firefox -v -s
 pytest -k mixed_traffic_all --browser firefox -v -s

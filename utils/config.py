@@ -425,7 +425,39 @@ class Config:
                 })
         return combinations
 
-    # 16. Execution Parameters
+    # 16. Port Reset Test Configuration
+    port_reset_cfg = _yaml_data.get("port_reset", {})
+
+    @classmethod
+    def get_port_reset_test_combinations(cls):
+        """Generates test combinations for Port Reset performance tests."""
+        dut_name = cls.port_reset_cfg.get("dut_name", "AP")
+        counts = cls._parse_list(cls.port_reset_cfg.get("reset_counts"), "5")
+        intervals = cls._parse_list(cls.port_reset_cfg.get("reset_intervals_seconds"), "10")
+        releases = cls._parse_list(cls.port_reset_cfg.get("android_releases"), "11, 12, 13, 14, 15, 16")
+        
+        ssid = cls.port_reset_cfg.get("ssid") or cls.SSID
+        security = cls.port_reset_cfg.get("security") or cls.SECURITY
+        password = cls.port_reset_cfg.get("password") or cls.WIFI_PASSWORD
+
+        combinations = []
+        for cnt in counts:
+            cnt_int = int(cnt) if str(cnt).isdigit() else 5
+            for interval in intervals:
+                interval_int = int(interval) if str(interval).isdigit() else 10
+                combinations.append({
+                    "resets_count": cnt_int,
+                    "reset_interval": interval_int,
+                    "dut_name": dut_name,
+                    "releases_list": releases,
+                    "ssid": ssid,
+                    "security": security,
+                    "password": password,
+                    "label": f"{cnt_int}Resets_{interval_int}sInterval"
+                })
+        return combinations
+
+    # 17. Execution Parameters
     params_cfg = _yaml_data.get("test_params", {})
     HEADLESS: bool = os.getenv("HEADLESS", str(params_cfg.get("headless", "false"))).lower() == "true"
     DEFAULT_TIMEOUT: int = int(os.getenv("DEFAULT_TIMEOUT", params_cfg.get("timeout_ms", 30000)))

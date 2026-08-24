@@ -18,6 +18,21 @@ def _attach_report_extras(page, extras):
     """Helper to attach PDF report link and test logs directly to pytest-html extras fixture."""
     if not extras:
         return
+
+    # Add Backend validation status banner
+    backend_status = getattr(page, "_backend_validation_status", "UNKNOWN")
+    bg_color = "#d1e7dd" if backend_status == "PASS" else "#f8d7da"
+    border_color = "#badbcc" if backend_status == "PASS" else "#f5c2c7"
+    text_color = "#0f5132" if backend_status == "PASS" else "#842029"
+    try:
+        extras.append(extras.html(
+            f"<div style='margin:10px 0;padding:10px;background:{bg_color};border:1px solid {border_color};border-radius:4px;color:{text_color};font-weight:bold;'>"
+            f"🖥️ Backend Cross-Connect Validation: {backend_status}"
+            f"</div>"
+        ))
+    except Exception as e:
+        print(f"[WARNING] Could not attach Backend Status to extras: {e}")
+
     pdf_path = getattr(page, "_pdf_report_path", None)
     if pdf_path:
         import os

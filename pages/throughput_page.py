@@ -492,7 +492,28 @@ class ThroughputPage(BasePage):
             load_type=load_type,
         )
 
+        # Retrieve initial cross-connect baseline before starting the test
+        from utils.lanforge_helper import LanforgeHelper
+        prev_cxs = []
+        try:
+            prev_cxs = LanforgeHelper.get_layer3_cross_connects()
+        except Exception as e:
+            print(f"[WARNING] Failed getting initial cross-connects: {e}")
+
         self.run_test()
+
+        # Perform backend cross-connect validation mid-test
+        backend_ok = False
+        try:
+            backend_ok = LanforgeHelper.validate_throughput_backend(prev_cxs, timeout_sec=20)
+        except Exception as e:
+            print(f"[WARNING] Exception during backend validation: {e}")
+
+        # Store backend validation outcome on page
+        self.page._backend_validation_status = "PASS" if backend_ok else "FAIL"
+
+        # Assert backend validation success
+        assert backend_ok, "Backend Validation FAILED: Throughput cross-connects not created, not running, or stalled."
 
         # 1. Wait until spinner turns to check icon
         wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer

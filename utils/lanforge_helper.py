@@ -1,94 +1,114 @@
 """
-LANforge Helper Utility — Encapsulates SSH curl queries to the LANforge REST JSON API for backend validation.
+LANforge Helper Utility — Encapsulates direct HTTP API JSON queries to the LANforge REST API for backend validation.
 Path: utils/lanforge_helper.py
 """
 import json
-import subprocess
+import urllib.request
+import urllib.error
 import time
 from utils.config import Config
 
 
 class LanforgeHelper:
-    @staticmethod
-    def run_ssh_cmd(cmd: str) -> str:
-        """Execute a command on the LANforge machine via SSH and return stdout."""
-        ssh_target = f"lanforge@{Config.LANFORGE_IP}"  # Connect to the LANforge Manager IP
-        if not Config.LANFORGE_IP or not ssh_target or "@" not in ssh_target:
-            # Fallback to standard ct521b-da65
-            ssh_target = "lanforge@ct521b-da65"
-
-        full_cmd = ["ssh", "-o", "StrictHostKeyChecking=no", ssh_target, cmd]
-        try:
-            res = subprocess.run(full_cmd, capture_output=True, text=True, timeout=15)
-            if res.returncode == 0:
-                return res.stdout.strip()
-            else:
-                print(f"[WARNING] SSH command returned non-zero code {res.returncode}. Stderr: {res.stderr}")
-                return ""
-        except subprocess.TimeoutExpired:
-            print(f"[WARNING] SSH command timed out: {cmd}")
-            return ""
-        except Exception as e:
-            print(f"[WARNING] Failed executing SSH command: {e}")
-            return ""
-
     @classmethod
     def query_endpoint(cls, endpoint: str) -> dict:
-        """Query a LANforge REST JSON API endpoint via SSH curl."""
-        # Ensure endpoint starts with a slash
+        """Query a LANforge REST JSON API endpoint directly over HTTP GET."""
         if not endpoint.startswith("/"):
             endpoint = "/" + endpoint
 
-        curl_cmd = f"curl -s http://localhost:8080{endpoint}"
-        stdout = cls.run_ssh_cmd(curl_cmd)
-        if not stdout:
-            return {}
-
+        # Query locally since tests run on the LANforge machine itself
+        url = f"http://localhost:8080{endpoint}"
         try:
-            return json.loads(stdout)
-        except json.JSONDecodeError:
-            # Check if it was a NOT_FOUND or empty table response
-            if "NOT_FOUND" in stdout or "empty" in stdout:
-                return {"interfaces": []}
-            print(f"[WARNING] Failed parsing JSON from endpoint {endpoint}. Output: {stdout[:200]}")
+            req = urllib.request.Request(url, headers={'Accept': 'application/json'})
+            with urllib.request.urlopen(req, timeout=5) as response:
+                body = response.read().decode('utf-8')
+                return json.loads(body)
+        except urllib.error.URLError as e:
+            # Fallback to Config.LANFORGE_IP if localhost is not bound
+            url_fallback = f"http://{Config.LANFORGE_IP}:8080{endpoint}"
+            try:
+                req = urllib.request.Request(url_fallback, headers={'Accept': 'application/json'})
+                with urllib.request.urlopen(req, timeout=5) as response:
+                    body = response.read().decode('utf-8')
+                    return json.loads(body)
+            except Exception as ex:
+                print(f"[WARNING] Local HTTP GET failed for {endpoint}: {e} (Fallback: {ex})")
+                return {}
+        except Exception as e:
+            print(f"[WARNING] HTTP GET failed for {endpoint}: {e}")
             return {}
 
     @classmethod
     def get_layer3_cross_connects(cls) -> list:
         """Get list of all Layer-3 cross-connects currently present on the system."""
-        data = cls.query_endpoint("/cx/")
+        # Query with fields to retrieve operational stats
+        data = cls.query_endpoint("/cx/?fields=name,state,type,pkt+rx+a,pkt+rx+b,bps+rx+a,bps+rx+b")
         cx_list = []
+        if not data:
+            return []
+
+        def parse_item(name, info):
+            if not isinstance(info, dict):
+                return None
+            return {
+                "name": name,
+                "state": info.get("state", ""),
+                "pkt_rx_a": int(info.get("pkt rx a", 0)),
+                "pkt_rx_b": int(info.get("pkt rx b", 0)),
+                "bps_rx_a": int(info.get("bps rx a", 0)),
+                "bps_rx_b": int(info.get("bps rx b", 0)),
+                "type": info.get("type", "L3")
+            }
+
         interfaces = data.get("interfaces", [])
-        for item in interfaces:
-            for cx_name, info in item.items():
-                cx_list.append({
-                    "name": cx_name,
-                    "state": info.get("state", ""),
-                    "tx_bytes": int(info.get("tx bytes", 0)),
-                    "rx_bytes": int(info.get("rx bytes", 0)),
-                    "tx_rate": int(info.get("tx rate (bps)", 0)),
-                    "rx_rate": int(info.get("rx rate (bps)", 0)),
-                    "type": "L3"
-                })
+        if interfaces:
+            for item in interfaces:
+                for cx_name, info in item.items():
+                    res = parse_item(cx_name, info)
+                    if res:
+                        cx_list.append(res)
+        else:
+            # Parse directly from root dictionary
+            for key, val in data.items():
+                if key not in ["handler", "uri", "status", "VersionInfo", "text_records_last_updated_ms", "warnings"] and isinstance(val, dict):
+                    res = parse_item(key, val)
+                    if res:
+                        cx_list.append(res)
         return cx_list
 
     @classmethod
     def get_generic_cross_connects(cls) -> list:
         """Get list of all Generic cross-connects (Type 13 - Ping) currently present on the system."""
-        data = cls.query_endpoint("/cx/")
+        data = cls.query_endpoint("/cx/?fields=name,state,type")
         cx_list = []
+        if not data:
+            return []
+
+        def parse_item(name, info):
+            if not isinstance(info, dict):
+                return None
+            is_generic = "Generic" in info.get("type", "") or info.get("type_code") == 13 or "13" in str(info.get("type", ""))
+            if is_generic or name.startswith("ping_") or "ping" in name.lower():
+                return {
+                    "name": name,
+                    "state": info.get("state", ""),
+                    "type": "Generic"
+                }
+            return None
+
         interfaces = data.get("interfaces", [])
-        for item in interfaces:
-            for cx_name, info in item.items():
-                is_generic = "Generic" in info.get("type", "") or info.get("type_code") == 13 or "13" in str(info.get("type", ""))
-                if is_generic or cx_name.startswith("ping_") or "ping" in cx_name.lower():
-                    cx_list.append({
-                        "name": cx_name,
-                        "state": info.get("state", ""),
-                        "tx_bytes": int(info.get("tx bytes", 0)),
-                        "rx_bytes": int(info.get("rx bytes", 0)),
-                        "type": "Generic"
-                    })
+        if interfaces:
+            for item in interfaces:
+                for cx_name, info in item.items():
+                    res = parse_item(cx_name, info)
+                    if res:
+                        cx_list.append(res)
+        else:
+            for key, val in data.items():
+                if key not in ["handler", "uri", "status", "VersionInfo", "text_records_last_updated_ms", "warnings"] and isinstance(val, dict):
+                    res = parse_item(key, val)
+                    if res:
+                        cx_list.append(res)
         return cx_list
 
     @classmethod
@@ -96,16 +116,33 @@ class LanforgeHelper:
         """Get list of all Layer 4-7 cross-connects (HTTP, FTP, Video, etc.)."""
         data = cls.query_endpoint("/layer4/")
         cx_list = []
+        if not data:
+            return []
+
+        def parse_item(name, info):
+            if not isinstance(info, dict):
+                return None
+            return {
+                "name": name,
+                "state": info.get("state", ""),
+                "tx_bytes": int(info.get("bytes-rd", 0)) + int(info.get("bytes-wr", 0)),
+                "rx_bytes": int(info.get("bytes-rd", 0)),
+                "type": "L4"
+            }
+
         interfaces = data.get("interfaces", [])
-        for item in interfaces:
-            for cx_name, info in item.items():
-                cx_list.append({
-                    "name": cx_name,
-                    "state": info.get("state", ""),
-                    "tx_bytes": int(info.get("bytes-rd", 0)) + int(info.get("bytes-wr", 0)),
-                    "rx_bytes": int(info.get("bytes-rd", 0)),
-                    "type": "L4"
-                })
+        if interfaces:
+            for item in interfaces:
+                for cx_name, info in item.items():
+                    res = parse_item(cx_name, info)
+                    if res:
+                        cx_list.append(res)
+        else:
+            for key, val in data.items():
+                if key not in ["handler", "uri", "status", "VersionInfo", "text_records_last_updated_ms", "warnings"] and isinstance(val, dict):
+                    res = parse_item(key, val)
+                    if res:
+                        cx_list.append(res)
         return cx_list
 
     @classmethod
@@ -113,59 +150,59 @@ class LanforgeHelper:
         """Get list of all VoIP cross-connects."""
         data = cls.query_endpoint("/voip/")
         cx_list = []
+        if not data:
+            return []
+
+        def parse_item(name, info):
+            if not isinstance(info, dict):
+                return None
+            return {
+                "name": name,
+                "state": info.get("state", ""),
+                "type": "VoIP"
+            }
+
         interfaces = data.get("interfaces", [])
-        for item in interfaces:
-            for cx_name, info in item.items():
-                cx_list.append({
-                    "name": cx_name,
-                    "state": info.get("state", ""),
-                    "type": "VoIP"
-                })
+        if interfaces:
+            for item in interfaces:
+                for cx_name, info in item.items():
+                    res = parse_item(cx_name, info)
+                    if res:
+                        cx_list.append(res)
+        else:
+            for key, val in data.items():
+                if key not in ["handler", "uri", "status", "VersionInfo", "text_records_last_updated_ms", "warnings"] and isinstance(val, dict):
+                    res = parse_item(key, val)
+                    if res:
+                        cx_list.append(res)
         return cx_list
 
     @classmethod
-    def get_all_cross_connects(cls) -> list:
-        """Aggregates all cross-connects across L3, L4, VoIP, and Generic types."""
-        all_cxs = []
-        try:
-            all_cxs.extend(cls.get_layer3_cross_connects())
-        except Exception:
-            pass
-        try:
-            all_cxs.extend(cls.get_layer4_cross_connects())
-        except Exception:
-            pass
-        try:
-            all_cxs.extend(cls.get_voip_cross_connects())
-        except Exception:
-            pass
-        return all_cxs
-
-    @classmethod
-    def validate_throughput_backend(cls, prev_cxs: list, timeout_sec: int = 15) -> bool:
+    def validate_throughput_backend(cls, prev_cxs: list, traffic_type: str = "tcp", direction: str = "dl", timeout_sec: int = 20) -> bool:
         """
         Validates that a new Throughput Layer-3 cross-connect was created,
-        is in RUNNING state, and is actively transmitting traffic (bytes increasing).
+        is in RUNNING state, and is actively transmitting traffic (packets/bytes increasing).
         """
-        print("[BACKEND] Initiating Throughput backend validation...")
+        print(f"[BACKEND] Initiating Throughput backend validation for {traffic_type.upper()} {direction.upper()}...")
         
         new_cx = None
         start_time = time.time()
         
         prev_names = {cx["name"] for cx in prev_cxs}
+        match_suffix = f"_{traffic_type.lower()}_{direction.lower()}"
         
         while time.time() - start_time < timeout_sec:
             current_cxs = cls.get_layer3_cross_connects()
             candidates = [cx for cx in current_cxs if cx["name"] not in prev_names]
             
-            # Look for throughput pattern (usually starts with 'wc_dl_', 'wc_ul_', 'wc_bi_')
-            throughput_candidates = [
+            # Check for candidate matching traffic direction suffix (e.g. '_tcp_dl')
+            matching_candidates = [
                 cx for cx in candidates 
-                if any(prefix in cx["name"].lower() for prefix in ["wc_dl_", "wc_ul_", "wc_bi_", "throughput"])
+                if match_suffix in cx["name"].lower()
             ]
             
-            if throughput_candidates:
-                new_cx = throughput_candidates[0]
+            if matching_candidates:
+                new_cx = matching_candidates[0]
                 break
             elif candidates:
                 new_cx = candidates[0]
@@ -180,15 +217,16 @@ class LanforgeHelper:
         cx_name = new_cx["name"]
         print(f"[BACKEND][PASS] Identified new Throughput cross-connect: '{cx_name}'")
 
-        # Check if state is RUNNING
+        # Verify state is RUNNING
         state = new_cx["state"]
         if "RUNNING" not in state.upper():
-            for _ in range(5):
+            for _ in range(6):
                 time.sleep(2)
                 current_cxs = cls.get_layer3_cross_connects()
                 match = [cx for cx in current_cxs if cx["name"] == cx_name]
                 if match and "RUNNING" in match[0]["state"].upper():
                     state = match[0]["state"]
+                    new_cx = match[0]
                     break
             else:
                 print(f"[BACKEND][FAIL] Cross-connect '{cx_name}' is not running. State: '{state}'")
@@ -196,15 +234,13 @@ class LanforgeHelper:
 
         print(f"[BACKEND][PASS] Cross-connect '{cx_name}' is RUNNING.")
 
-        # Check for active traffic (bytes increasing)
-        initial_bytes = 0
-        current_cxs = cls.get_layer3_cross_connects()
-        match = [cx for cx in current_cxs if cx["name"] == cx_name]
-        if match:
-            initial_bytes = match[0]["tx_bytes"] + match[0]["rx_bytes"]
+        # Check for active traffic (packet counters increasing)
+        initial_pkts = new_cx["pkt_rx_a"] + new_cx["pkt_rx_b"]
+        initial_bps = new_cx["bps_rx_a"] + new_cx["bps_rx_b"]
 
-        print(f"[BACKEND] Initial byte counter for '{cx_name}': {initial_bytes} bytes.")
+        print(f"[BACKEND] Initial stats for '{cx_name}': {initial_pkts} packets, {initial_bps} bps.")
         
+        # Wait 4 seconds to observe packet transmission delta
         time.sleep(4)
         
         current_cxs = cls.get_layer3_cross_connects()
@@ -213,14 +249,14 @@ class LanforgeHelper:
             print(f"[BACKEND][FAIL] Cross-connect '{cx_name}' disappeared during traffic test.")
             return False
             
-        final_bytes = match[0]["tx_bytes"] + match[0]["rx_bytes"]
-        rate_bps = max(match[0]["tx_rate"], match[0]["rx_rate"])
+        final_pkts = match[0]["pkt_rx_a"] + match[0]["pkt_rx_b"]
+        final_bps = match[0]["bps_rx_a"] + match[0]["bps_rx_b"]
         
-        print(f"[BACKEND] Current byte counter for '{cx_name}': {final_bytes} bytes (rate: {rate_bps} bps).")
+        print(f"[BACKEND] Current stats for '{cx_name}': {final_pkts} packets, {final_bps} bps.")
         
-        if final_bytes > initial_bytes or rate_bps > 100000:
-            print(f"[BACKEND][PASS] Active traffic verified! Transmitted {final_bytes - initial_bytes} additional bytes on '{cx_name}'.")
+        if final_pkts > initial_pkts or final_bps > 100000:
+            print(f"[BACKEND][PASS] Active traffic verified! Packet counter increased by {final_pkts - initial_pkts} on '{cx_name}'.")
             return True
         else:
-            print(f"[BACKEND][FAIL] Stalled traffic detected. Byte counter did not increase on '{cx_name}'.")
+            print(f"[BACKEND][FAIL] Stalled traffic detected. Packet counter did not increase on '{cx_name}'.")
             return False

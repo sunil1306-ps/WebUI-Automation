@@ -505,7 +505,12 @@ class ThroughputPage(BasePage):
         # Perform backend cross-connect validation mid-test
         backend_ok = False
         try:
-            backend_ok = LanforgeHelper.validate_throughput_backend(prev_cxs, timeout_sec=20)
+            backend_ok = LanforgeHelper.validate_throughput_backend(
+                prev_cxs, 
+                traffic_type=traffic_type, 
+                direction=direction, 
+                timeout_sec=20
+            )
         except Exception as e:
             print(f"[WARNING] Exception during backend validation: {e}")
 

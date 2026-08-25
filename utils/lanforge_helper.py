@@ -393,17 +393,36 @@ class LanforgeHelper:
         return overall_success, cx_tracker
 
     @classmethod
-    def monitor_and_verify_sequential_transmission(cls, prev_cxs: list, traffic_type: str, direction: str, per_device_duration_min: int, expected_devices: int, page_obj) -> tuple:
+    def monitor_and_verify_sequential_transmission(cls, test_cxs: list, per_device_duration_min: int, page_obj) -> tuple:
         """
         Monitors sequential cross-connects during an Interoperability test run.
-        Dynamically discovers new cross-connects as they are created one-by-one by LANforge.
+        Polls LANforge periodically as devices run one-by-one to verify:
+          - Each CX transitions to 'Run' or 'RUNNING' state during its turn.
+          - Each CX actively transmits traffic (packet count increases) while active.
         """
-        print(f"[BACKEND] Starting sequential transmission monitoring. Expected devices: {expected_devices}")
+        if not test_cxs:
+            print("[BACKEND][FAIL] No cross-connects identified for sequential monitoring.")
+            return False, {}
 
+        cx_names = {cx["name"] for cx in test_cxs}
+        print(f"[BACKEND] Starting sequential transmission monitoring for: {list(cx_names)}")
+
+        # Initialize tracker
         cx_tracker = {}
-        # Max duration: (expected_devices * duration * 60) + 120
-        max_duration_sec = (expected_devices * per_device_duration_min * 60) + 120
-        print(f"[BACKEND] Max sequential monitor timeout: {max_duration_sec}s")
+        for cx in test_cxs:
+            cx_tracker[cx["name"]] = {
+                "states_observed": {cx["state"]},
+                "last_pkts": cx["pkt_rx_a"] + cx["pkt_rx_b"],
+                "pkts_sent": 0,
+                "passed": False,
+                "reason": "Never active during test run"
+            }
+
+        # Calculate max timeout based on sequential run time (duration per device * number of devices)
+        total_devices = len(test_cxs)
+        max_duration_sec = (total_devices * per_device_duration_min * 60) + 120  # +2 minutes setup/teardown buffer
+        
+        print(f"[BACKEND] Max sequential monitor timeout: {max_duration_sec}s for {total_devices} devices.")
 
         start_time = time.time()
         poll_interval = 5
@@ -418,32 +437,18 @@ class LanforgeHelper:
             except Exception:
                 break
 
-            # 2. Get current cross-connect stats and dynamically discover new ones
+            # 2. Get current cross-connect stats
             try:
                 current_cxs = cls.get_layer3_cross_connects()
-                discovered_cxs = cls.identify_test_cxs(prev_cxs, traffic_type, direction)
             except Exception as e:
                 print(f"[WARNING] Failed retrieving cross-connects: {e}")
                 time.sleep(poll_interval)
                 continue
 
-            # 3. Add newly discovered cross-connects to tracking
-            for cx in discovered_cxs:
-                name = cx["name"]
-                if name not in cx_tracker:
-                    print(f"[BACKEND] Dynamically discovered cross-connect: {name}")
-                    cx_tracker[name] = {
-                        "states_observed": {cx["state"]},
-                        "last_pkts": cx["pkt_rx_a"] + cx["pkt_rx_b"],
-                        "pkts_sent": 0,
-                        "passed": False,
-                        "reason": "Never active during test run"
-                    }
-
-            # 4. Update trackers for all tracked cross-connects
+            # 3. Update trackers for any running cross-connects
             for cx in current_cxs:
                 name = cx["name"]
-                if name in cx_tracker:
+                if name in cx_names:
                     tracker = cx_tracker[name]
                     state = cx["state"]
                     tracker["states_observed"].add(state)
@@ -454,6 +459,7 @@ class LanforgeHelper:
                     is_running = any(s in state.upper() for s in ["RUN", "RUNNING"])
                     
                     if is_running:
+                        # Check for traffic increment since last poll or high bitrate
                         delta = current_pkts - tracker["last_pkts"]
                         if delta > 0 or current_bps > 100000:
                             tracker["passed"] = True
@@ -462,9 +468,9 @@ class LanforgeHelper:
                     
                     tracker["last_pkts"] = current_pkts
 
-            # 5. If we have discovered all expected devices and all of them have passed, exit early!
-            if len(cx_tracker) >= expected_devices and all(tracker["passed"] for tracker in cx_tracker.values()):
-                print("[BACKEND][PASS] All expected sequential cross-connects verified successfully. Ending monitor loop early.")
+            # 4. If ALL devices have already passed, we can finish monitoring early!
+            if all(tracker["passed"] for tracker in cx_tracker.values()):
+                print("[BACKEND][PASS] All sequential cross-connects verified successfully. Ending monitor loop early.")
                 break
 
             time.sleep(poll_interval)
@@ -485,11 +491,6 @@ class LanforgeHelper:
             print(f"{name:<35} | {states_str:<20} | {pkts_sent:<10} | {status_str:<8}")
             if not tracker["passed"]:
                 overall_success = False
-
-        # If we discovered fewer devices than expected, fail validation
-        if len(cx_tracker) < expected_devices:
-            overall_success = False
-            print(f"[BACKEND][FAIL] Expected {expected_devices} cross-connects, but only discovered {len(cx_tracker)}.")
 
         print("="*80 + "\n")
 

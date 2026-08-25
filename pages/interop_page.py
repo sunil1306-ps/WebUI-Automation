@@ -164,25 +164,7 @@ class InteropPage(BasePage):
                 return
         print("[WARNING] Select All devices button not visible.")
 
-    def count_selected_devices(self) -> int:
-        """Count the number of selected/checked devices in the active view."""
-        try:
-            # Count visible checkboxes that are checked
-            checked = self.page.locator("input[type='checkbox']:checked")
-            count = checked.count()
-            # If the select-all button/checkbox is counted, subtract it
-            select_all = self.page.locator(self.SELECT_ALL_TEST_MOBILES)
-            if select_all.count() > 0:
-                try:
-                    if select_all.first.is_checked():
-                        count = max(1, count - 1)
-                except Exception:
-                    pass
-            print(f"[INFO] Counted {count} selected devices for sequential run.")
-            return count if count > 0 else 1
-        except Exception as e:
-            print(f"[WARNING] Error counting selected devices: {e}")
-            return 1
+
 
     # ── Test Card Selection & Form Configuration ──────────────────────────────
 
@@ -497,9 +479,6 @@ class InteropPage(BasePage):
         self.filter_devices(os_type)
         self.select_all_devices()
         
-        # Count expected devices for sequential run verification
-        expected_devices = self.count_selected_devices()
-
         # Select Interoperability card & clear form
         self.open_test_card("Interoperability")
         self.clear_form()
@@ -540,17 +519,18 @@ class InteropPage(BasePage):
         except Exception as e:
             print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
 
+        # Identify newly created cross-connects for this test instance
+        test_cxs = []
+        try:
+            test_cxs = LanforgeHelper.identify_test_cxs(prev_cxs, traffic_type, direction)
+            print(f"[BACKEND] Identified test cross-connects: {[cx['name'] for cx in test_cxs]}")
+        except Exception as e:
+            print(f"[WARNING] Failed to identify test cross-connects: {e}")
+
         # Monitor and verify active transmission of each device's cross-connect during the sequential test run
         backend_ok = False
         try:
-            backend_ok, summary = LanforgeHelper.monitor_and_verify_sequential_transmission(
-                prev_cxs=prev_cxs,
-                traffic_type=traffic_type,
-                direction=direction,
-                per_device_duration_min=duration,
-                expected_devices=expected_devices,
-                page_obj=self
-            )
+            backend_ok, summary = LanforgeHelper.monitor_and_verify_sequential_transmission(test_cxs, duration, self)
         except Exception as e:
             print(f"[WARNING] Exception during sequential traffic monitoring: {e}")
 

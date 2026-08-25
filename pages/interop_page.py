@@ -529,18 +529,33 @@ class InteropPage(BasePage):
         except Exception as e:
             print(f"[WARNING] Failed to identify test cross-connects: {e}")
 
-        # 1. Wait until spinner turns to check icon
-        # In sequential runs, wait timeout scales with the number of devices
-        num_devices = len(test_cxs) if test_cxs else 1
-        wait_timeout = (num_devices * duration * 60) + 180  # sequential duration + 3 minutes setup buffer
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
+        # 1. Wait until 20 seconds before test completion to perform sequential cross-connect verification
+        # In sequential runs, wait duration scales with the number of devices
+        try:
+            dur_val = int(duration)
+        except ValueError:
+            try:
+                dur_val = int(float(duration))
+            except ValueError:
+                dur_val = 1
 
-        # 2. Verify sequential transmission at the end of the test
+        num_devices = len(test_cxs) if test_cxs else 1
+        total_duration_sec = num_devices * dur_val * 60
+        wait_before_check = max(10, total_duration_sec - 20)
+
+        print(f"[INFO] Waiting {wait_before_check}s before performing backend transmission verification (20 seconds before test completes)...")
+        self.page.wait_for_timeout(wait_before_check * 1000)
+
+        # 2. Verify sequential transmission
         backend_ok = False
         try:
             backend_ok, summary = LanforgeHelper.verify_sequential_transmission_at_end(test_cxs, prev_endps)
         except Exception as e:
             print(f"[WARNING] Exception during sequential transmission verification: {e}")
+
+        # 3. Wait until spinner turns to check icon for final completion
+        print("[INFO] Waiting for final test completion icon in UI...")
+        self.wait_for_test_completion(instance_name, timeout_sec=180)
 
         # 3. Validate charts/graphs
         self.page.wait_for_timeout(500)

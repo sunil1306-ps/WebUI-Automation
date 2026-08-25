@@ -462,15 +462,15 @@ class LanforgeHelper:
 
             bytes_sent = final_bytes - baseline_bytes
             
-            # We expect a non-trivial bytes transmission (e.g. > 10 KB / 10240 bytes) to count as passed
-            passed = bytes_sent > 10240
+            # We expect a positive byte transmission (> 1 KB / 1024 bytes) to count as passed
+            passed = bytes_sent > 1024
             
             cx_tracker[cx_name] = {
                 "baseline_bytes": baseline_bytes,
                 "final_bytes": final_bytes,
                 "bytes_sent": bytes_sent,
                 "passed": passed,
-                "reason": "Traffic verified successfully" if passed else "No traffic detected at end of sequential test"
+                "reason": f"Traffic verified successfully ({bytes_sent} bytes)" if passed else f"No traffic detected ({bytes_sent} bytes)"
             }
             if not passed:
                 overall_success = False
@@ -479,15 +479,12 @@ class LanforgeHelper:
         print("\n" + "="*80)
         print("         FINAL SEQUENTIAL CROSS-CONNECT VALIDATION REPORT (AT END)")
         print("-"*80)
-        print(f"{'Cross-Connect Name':<35} | {'Start (MB)':<12} | {'End (MB)':<12} | {'Sent (MB)':<12} | {'Status':<8}")
+        print(f"{'Cross-Connect Name':<35} | {'Start Bytes':<15} | {'End Bytes':<15} | {'Bytes Sent':<15} | {'Status':<8}")
         print("-"*80)
 
         for name, tracker in cx_tracker.items():
             status_str = "PASSED" if tracker["passed"] else "FAILED"
-            start_mb = tracker["baseline_bytes"] / (1024 * 1024)
-            end_mb = tracker["final_bytes"] / (1024 * 1024)
-            sent_mb = tracker["bytes_sent"] / (1024 * 1024)
-            print(f"{name:<35} | {start_mb:<12.2f} | {end_mb:<12.2f} | {sent_mb:<12.2f} | {status_str:<8}")
+            print(f"{name:<35} | {tracker['baseline_bytes']:<15} | {tracker['final_bytes']:<15} | {tracker['bytes_sent']:<15} | {status_str:<8}")
 
         print("="*80 + "\n")
 

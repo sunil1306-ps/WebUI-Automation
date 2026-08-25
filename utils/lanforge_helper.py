@@ -81,6 +81,29 @@ class LanforgeHelper:
         return cx_list
 
     @classmethod
+    def get_endpoint_stats(cls) -> list:
+        """Get list of all endpoints and their detailed tx/rx bytes/packets stats."""
+        data = cls.query_endpoint("/endp/?fields=name,rx+bytes,tx+bytes,rx+pdus,tx+pdus")
+        endp_list = []
+        if not data:
+            return []
+            
+        endpoints = data.get("endpoint", [])
+        if isinstance(endpoints, list):
+            for item in endpoints:
+                if isinstance(item, dict):
+                    for name, info in item.items():
+                        if isinstance(info, dict):
+                            endp_list.append({
+                                "name": name,
+                                "rx_bytes": int(info.get("rx bytes", 0)),
+                                "tx_bytes": int(info.get("tx bytes", 0)),
+                                "rx_pkts": int(info.get("rx pdus", 0)),
+                                "tx_pkts": int(info.get("tx pdus", 0))
+                            })
+        return endp_list
+
+    @classmethod
     def get_generic_cross_connects(cls) -> list:
         """Get list of all Generic cross-connects (Type 13 - Ping) currently present on the system."""
         data = cls.query_endpoint("/cx/?fields=name,state,type")
@@ -393,45 +416,59 @@ class LanforgeHelper:
         return overall_success, cx_tracker
 
     @classmethod
-    def verify_sequential_transmission_at_end(cls, test_cxs: list) -> tuple:
+    def verify_sequential_transmission_at_end(cls, test_cxs: list, prev_endps: list) -> tuple:
         """
         Verifies that each identified cross-connect successfully completed its sequential run.
-        Queries the final stats from LANforge (post-test) to check if:
-          - Packets sent/received increased compared to start-of-test stats.
+        Queries the final endpoint stats from LANforge and compares them to the baseline (prev_endps).
+        Checks if:
+          - Bytes sent/received (rx_bytes + tx_bytes) increased compared to start-of-test stats.
         """
         if not test_cxs:
             print("[BACKEND][FAIL] No cross-connects identified for sequential verification.")
             return False, {}
 
-        cx_names = {cx["name"] for cx in test_cxs}
-        print(f"[BACKEND] Starting final sequential verification for: {list(cx_names)}")
+        # Construct endpoint names for the test cross-connects
+        test_endpoints = {}
+        for cx in test_cxs:
+            cx_name = cx["name"]
+            # Typically named {cx_name}-A and {cx_name}-B
+            test_endpoints[cx_name] = [f"{cx_name}-A", f"{cx_name}-B"]
 
-        # Query final cross-connect stats
-        try:
-            final_cxs = cls.get_layer3_cross_connects()
-        except Exception as e:
-            print(f"[WARNING] Failed retrieving final cross-connects: {e}")
-            return False, {}
+        print(f"[BACKEND] Starting final sequential verification for: {list(test_endpoints.keys())}")
+
+        # Query final endpoint stats
+        final_endps = cls.get_endpoint_stats()
+
+        # Build maps for easy lookup
+        prev_map = {ep["name"]: ep for ep in prev_endps}
+        final_map = {ep["name"]: ep for ep in final_endps}
 
         cx_tracker = {}
         overall_success = True
 
-        for baseline_cx in test_cxs:
-            name = baseline_cx["name"]
-            # Find matching final CX stats
-            final_cx = next((c for c in final_cxs if c["name"] == name), None)
+        for cx_name, ep_names in test_endpoints.items():
+            baseline_bytes = 0
+            final_bytes = 0
+
+            # Calculate sum of baseline rx_bytes + tx_bytes across both endpoints A and B
+            for ep_name in ep_names:
+                if ep_name in prev_map:
+                    baseline_bytes += prev_map[ep_name]["rx_bytes"] + prev_map[ep_name]["tx_bytes"]
+
+            # Calculate sum of final rx_bytes + tx_bytes across both endpoints A and B
+            for ep_name in ep_names:
+                if ep_name in final_map:
+                    final_bytes += final_map[ep_name]["rx_bytes"] + final_map[ep_name]["tx_bytes"]
+
+            bytes_sent = final_bytes - baseline_bytes
             
-            baseline_pkts = baseline_cx["pkt_rx_a"] + baseline_cx["pkt_rx_b"]
-            final_pkts = (final_cx["pkt_rx_a"] + final_cx["pkt_rx_b"]) if final_cx else baseline_pkts
+            # We expect a non-trivial bytes transmission (e.g. > 10 KB / 10240 bytes) to count as passed
+            passed = bytes_sent > 10240
             
-            pkts_sent = final_pkts - baseline_pkts
-            # If packets sent is > 0, sequential traffic occurred
-            passed = pkts_sent > 0
-            
-            cx_tracker[name] = {
-                "baseline_pkts": baseline_pkts,
-                "final_pkts": final_pkts,
-                "pkts_sent": pkts_sent,
+            cx_tracker[cx_name] = {
+                "baseline_bytes": baseline_bytes,
+                "final_bytes": final_bytes,
+                "bytes_sent": bytes_sent,
                 "passed": passed,
                 "reason": "Traffic verified successfully" if passed else "No traffic detected at end of sequential test"
             }
@@ -442,12 +479,15 @@ class LanforgeHelper:
         print("\n" + "="*80)
         print("         FINAL SEQUENTIAL CROSS-CONNECT VALIDATION REPORT (AT END)")
         print("-"*80)
-        print(f"{'Cross-Connect Name':<35} | {'Start Pkts':<12} | {'End Pkts':<12} | {'Pkts Sent':<10} | {'Status':<8}")
+        print(f"{'Cross-Connect Name':<35} | {'Start (MB)':<12} | {'End (MB)':<12} | {'Sent (MB)':<12} | {'Status':<8}")
         print("-"*80)
 
         for name, tracker in cx_tracker.items():
             status_str = "PASSED" if tracker["passed"] else "FAILED"
-            print(f"{name:<35} | {tracker['baseline_pkts']:<12} | {tracker['final_pkts']:<12} | {tracker['pkts_sent']:<10} | {status_str:<8}")
+            start_mb = tracker["baseline_bytes"] / (1024 * 1024)
+            end_mb = tracker["final_bytes"] / (1024 * 1024)
+            sent_mb = tracker["bytes_sent"] / (1024 * 1024)
+            print(f"{name:<35} | {start_mb:<12.2f} | {end_mb:<12.2f} | {sent_mb:<12.2f} | {status_str:<8}")
 
         print("="*80 + "\n")
 

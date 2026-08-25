@@ -499,13 +499,15 @@ class InteropPage(BasePage):
             rate_mbps=rate,
         )
 
-        # Retrieve initial cross-connect baseline before starting the test
+        # Retrieve initial cross-connect baseline and endpoint baseline before starting the test
         from utils.lanforge_helper import LanforgeHelper
         prev_cxs = []
+        prev_endps = []
         try:
             prev_cxs = LanforgeHelper.get_layer3_cross_connects()
+            prev_endps = LanforgeHelper.get_endpoint_stats()
         except Exception as e:
-            print(f"[WARNING] Failed getting initial cross-connects: {e}")
+            print(f"[WARNING] Failed getting initial baselines: {e}")
 
         self.run_test()
 
@@ -536,7 +538,7 @@ class InteropPage(BasePage):
         # 2. Verify sequential transmission at the end of the test
         backend_ok = False
         try:
-            backend_ok, summary = LanforgeHelper.verify_sequential_transmission_at_end(test_cxs)
+            backend_ok, summary = LanforgeHelper.verify_sequential_transmission_at_end(test_cxs, prev_endps)
         except Exception as e:
             print(f"[WARNING] Exception during sequential transmission verification: {e}")
 

@@ -103,24 +103,22 @@ def fresh_page(browser: Browser):
 # ── Test Report Enhancements (Screenshots, PDF links, and Logs in report.html) ─
 
 @pytest.fixture(autouse=True)
-def clean_test_tabs_teardown(request):
+def clean_test_tabs_teardown(page, request):
     """Autouse fixture that runs at the end of every test to cleanly close the test tab if the test failed or timed out."""
     yield
-    # Teardown phase: After test function finishes execution
-    page = request.node.funcargs.get("page") if hasattr(request.node, "funcargs") else None
-    if page:
-        instance_name = getattr(page, "_current_instance_name", None)
-        if instance_name:
-            print(f"[TEARDOWN] Test failed/interrupted with open tab. Cleaning up tab '{instance_name}'...")
-            try:
-                from pages.throughput_page import ThroughputPage
-                tp = ThroughputPage(page)
-                tp.close_test_tab(instance_name)
-            except Exception as e:
-                print(f"[WARNING] Teardown clean up failed: {e}")
-            finally:
-                if hasattr(page, "_current_instance_name"):
-                    delattr(page, "_current_instance_name")
+    # Teardown phase: Runs BEFORE the page fixture context is closed
+    instance_name = getattr(page, "_current_instance_name", None)
+    if instance_name:
+        print(f"[TEARDOWN] Test failed/interrupted with open tab. Cleaning up tab '{instance_name}'...")
+        try:
+            from pages.throughput_page import ThroughputPage
+            tp = ThroughputPage(page)
+            tp.close_test_tab(instance_name)
+        except Exception as e:
+            print(f"[WARNING] Teardown clean up failed: {e}")
+        finally:
+            if hasattr(page, "_current_instance_name"):
+                delattr(page, "_current_instance_name")
 
 
 @pytest.hookimpl(tryfirst=True, hookwrapper=True)

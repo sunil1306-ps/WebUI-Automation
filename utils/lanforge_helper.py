@@ -393,109 +393,66 @@ class LanforgeHelper:
         return overall_success, cx_tracker
 
     @classmethod
-    def monitor_and_verify_sequential_transmission(cls, test_cxs: list, per_device_duration_min: int, page_obj) -> tuple:
+    def verify_sequential_transmission_at_end(cls, test_cxs: list) -> tuple:
         """
-        Monitors sequential cross-connects during an Interoperability test run.
-        Polls LANforge periodically as devices run one-by-one to verify:
-          - Each CX transitions to 'Run' or 'RUNNING' state during its turn.
-          - Each CX actively transmits traffic (packet count increases) while active.
+        Verifies that each identified cross-connect successfully completed its sequential run.
+        Queries the final stats from LANforge (post-test) to check if:
+          - Packets sent/received increased compared to start-of-test stats.
         """
         if not test_cxs:
-            print("[BACKEND][FAIL] No cross-connects identified for sequential monitoring.")
+            print("[BACKEND][FAIL] No cross-connects identified for sequential verification.")
             return False, {}
 
         cx_names = {cx["name"] for cx in test_cxs}
-        print(f"[BACKEND] Starting sequential transmission monitoring for: {list(cx_names)}")
+        print(f"[BACKEND] Starting final sequential verification for: {list(cx_names)}")
 
-        # Initialize tracker
+        # Query final cross-connect stats
+        try:
+            final_cxs = cls.get_layer3_cross_connects()
+        except Exception as e:
+            print(f"[WARNING] Failed retrieving final cross-connects: {e}")
+            return False, {}
+
         cx_tracker = {}
-        for cx in test_cxs:
-            cx_tracker[cx["name"]] = {
-                "states_observed": {cx["state"]},
-                "last_pkts": cx["pkt_rx_a"] + cx["pkt_rx_b"],
-                "pkts_sent": 0,
-                "passed": False,
-                "reason": "Never active during test run"
-            }
-
-        # Calculate max timeout based on sequential run time (duration per device * number of devices)
-        total_devices = len(test_cxs)
-        max_duration_sec = (total_devices * per_device_duration_min * 60) + 120  # +2 minutes setup/teardown buffer
-        
-        print(f"[BACKEND] Max sequential monitor timeout: {max_duration_sec}s for {total_devices} devices.")
-
-        start_time = time.time()
-        poll_interval = 5
-
-        while time.time() - start_time < max_duration_sec:
-            # 1. Check if the test is still active in the UI
-            try:
-                stop_btn = page_obj.page.locator("button:has-text('Stop Test'):visible")
-                if stop_btn.count() == 0:
-                    print("[BACKEND] 'Stop Test' button is no longer visible. Sequential test completed.")
-                    break
-            except Exception:
-                break
-
-            # 2. Get current cross-connect stats
-            try:
-                current_cxs = cls.get_layer3_cross_connects()
-            except Exception as e:
-                print(f"[WARNING] Failed retrieving cross-connects: {e}")
-                time.sleep(poll_interval)
-                continue
-
-            # 3. Update trackers for any running cross-connects
-            for cx in current_cxs:
-                name = cx["name"]
-                if name in cx_names:
-                    tracker = cx_tracker[name]
-                    state = cx["state"]
-                    tracker["states_observed"].add(state)
-                    
-                    current_pkts = cx["pkt_rx_a"] + cx["pkt_rx_b"]
-                    current_bps = cx["bps_rx_a"] + cx["bps_rx_b"]
-                    
-                    is_running = any(s in state.upper() for s in ["RUN", "RUNNING"])
-                    
-                    if is_running:
-                        # Check for traffic increment since last poll or high bitrate
-                        delta = current_pkts - tracker["last_pkts"]
-                        if delta > 0 or current_bps > 100000:
-                            tracker["passed"] = True
-                            tracker["reason"] = "Active traffic verified during sequential run"
-                            tracker["pkts_sent"] += max(0, delta)
-                    
-                    tracker["last_pkts"] = current_pkts
-
-            # 4. If ALL devices have already passed, we can finish monitoring early!
-            if all(tracker["passed"] for tracker in cx_tracker.values()):
-                print("[BACKEND][PASS] All sequential cross-connects verified successfully. Ending monitor loop early.")
-                break
-
-            time.sleep(poll_interval)
-
-        # Print detailed backend report
         overall_success = True
+
+        for baseline_cx in test_cxs:
+            name = baseline_cx["name"]
+            # Find matching final CX stats
+            final_cx = next((c for c in final_cxs if c["name"] == name), None)
+            
+            baseline_pkts = baseline_cx["pkt_rx_a"] + baseline_cx["pkt_rx_b"]
+            final_pkts = (final_cx["pkt_rx_a"] + final_cx["pkt_rx_b"]) if final_cx else baseline_pkts
+            
+            pkts_sent = final_pkts - baseline_pkts
+            # If packets sent is > 0, sequential traffic occurred
+            passed = pkts_sent > 0
+            
+            cx_tracker[name] = {
+                "baseline_pkts": baseline_pkts,
+                "final_pkts": final_pkts,
+                "pkts_sent": pkts_sent,
+                "passed": passed,
+                "reason": "Traffic verified successfully" if passed else "No traffic detected at end of sequential test"
+            }
+            if not passed:
+                overall_success = False
+
+        # Print detailed report
         print("\n" + "="*80)
-        print("           BACKEND SEQUENTIAL CROSS-CONNECT VALIDATION REPORT")
+        print("         FINAL SEQUENTIAL CROSS-CONNECT VALIDATION REPORT (AT END)")
         print("-"*80)
-        print(f"{'Cross-Connect Name':<35} | {'States Observed':<20} | {'Pkts Sent':<10} | {'Status':<8}")
+        print(f"{'Cross-Connect Name':<35} | {'Start Pkts':<12} | {'End Pkts':<12} | {'Pkts Sent':<10} | {'Status':<8}")
         print("-"*80)
 
         for name, tracker in cx_tracker.items():
-            states = tracker["states_observed"]
-            pkts_sent = tracker["pkts_sent"]
             status_str = "PASSED" if tracker["passed"] else "FAILED"
-            states_str = ", ".join(list(states))
-            print(f"{name:<35} | {states_str:<20} | {pkts_sent:<10} | {status_str:<8}")
-            if not tracker["passed"]:
-                overall_success = False
+            print(f"{name:<35} | {tracker['baseline_pkts']:<12} | {tracker['final_pkts']:<12} | {tracker['pkts_sent']:<10} | {status_str:<8}")
 
         print("="*80 + "\n")
 
         if not overall_success:
-            print("[BACKEND][FAIL] The following devices/cross-connects failed sequential validation:")
+            print("[BACKEND][FAIL] The following sequential cross-connects failed verification:")
             for name, tracker in cx_tracker.items():
                 if not tracker["passed"]:
                     print(f"  - {name}: {tracker['reason']}")

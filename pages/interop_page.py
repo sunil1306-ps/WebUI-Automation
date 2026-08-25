@@ -527,27 +527,28 @@ class InteropPage(BasePage):
         except Exception as e:
             print(f"[WARNING] Failed to identify test cross-connects: {e}")
 
-        # Monitor and verify active transmission of each device's cross-connect during the sequential test run
-        backend_ok = False
-        try:
-            backend_ok, summary = LanforgeHelper.monitor_and_verify_sequential_transmission(test_cxs, duration, self)
-        except Exception as e:
-            print(f"[WARNING] Exception during sequential traffic monitoring: {e}")
-
         # 1. Wait until spinner turns to check icon
-        # In sequential runs, wait timeout scales with the expected number of devices
-        wait_timeout = (expected_devices * duration * 60) + 180  # sequential duration + 3 minutes setup buffer
+        # In sequential runs, wait timeout scales with the number of devices
+        num_devices = len(test_cxs) if test_cxs else 1
+        wait_timeout = (num_devices * duration * 60) + 180  # sequential duration + 3 minutes setup buffer
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
-        # 2. Validate charts/graphs
+        # 2. Verify sequential transmission at the end of the test
+        backend_ok = False
+        try:
+            backend_ok, summary = LanforgeHelper.verify_sequential_transmission_at_end(test_cxs)
+        except Exception as e:
+            print(f"[WARNING] Exception during sequential transmission verification: {e}")
+
+        # 3. Validate charts/graphs
         self.page.wait_for_timeout(500)
         self.validate_charts(instance_name)
 
-        # 3. Validate logs & attach to page
+        # 4. Validate logs & attach to page
         self.page.wait_for_timeout(500)
         self.validate_logs(instance_name)
 
-        # 4. Generate & Verify Report
+        # 5. Generate & Verify Report
         self.page.wait_for_timeout(500)
         self.generate_and_verify_report(instance_name)
 

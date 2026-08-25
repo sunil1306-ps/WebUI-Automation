@@ -414,7 +414,7 @@ class InteropPage(BasePage):
         else:
             print(f"[WARNING] Generate/View Report button not found for instance '{instance_name}'.")
 
-    def close_test_tab(self, instance_name: str):
+    def close_test_tab(self, instance_name: str, silent: bool = False):
         """Close the test instance tab by clicking its close icon and accepting the deletion alert dialog."""
         handler = lambda dialog: dialog.accept()
         self.page.on("dialog", handler)
@@ -423,10 +423,29 @@ class InteropPage(BasePage):
             tab_button = self.page.locator(f'button[data-div="{instance_name}"]')
             if tab_button.count() > 0:
                 close_icon = tab_button.locator("i.close_tab_button")
-                if close_icon.count() > 0 and close_icon.first.is_visible():
+                if close_icon.count() > 0:
+                    try:
+                        close_icon.first.wait_for(state="attached", timeout=5000)
+                    except Exception:
+                        pass
+                    
                     close_icon.first.click(force=True)
-                    self.page.wait_for_timeout(1000)
-                    print(f"[INFO] Accepted deletion alert dialog & closed test tab for instance '{instance_name}'.")
+                    
+                    # Wait for tab to disappear
+                    try:
+                        tab_button.wait_for(state="hidden", timeout=5000)
+                        if not silent:
+                            print(f"[INFO] Closed test tab for instance '{instance_name}'.")
+                    except Exception:
+                        # Retry once on slow page loads
+                        try:
+                            close_icon.first.click(force=True)
+                            tab_button.wait_for(state="hidden", timeout=5000)
+                            if not silent:
+                                print(f"[INFO] Closed test tab for instance '{instance_name}' on retry.")
+                        except Exception as ex:
+                            if not silent:
+                                print(f"[WARNING] Tab button did not disappear after retry: {ex}")
         finally:
             try:
                 self.page.remove_listener("dialog", handler)

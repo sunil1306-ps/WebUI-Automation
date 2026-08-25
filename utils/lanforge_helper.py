@@ -294,6 +294,105 @@ class LanforgeHelper:
         return success
 
     @classmethod
+    def monitor_and_verify_throughput_transmission(cls, test_cxs: list, test_duration_min: int) -> tuple:
+        """
+        Monitors the identified cross-connects during the active test run.
+        Polls periodically to verify:
+          - Each CX transitions to a running state ('Run' / 'RUNNING').
+          - Each CX actively transmits traffic (packet counter increases).
+        Returns:
+          - overall_success (bool): True if ALL cross-connects passed.
+          - results_summary (dict): Detailed stats and pass/fail state for each CX.
+        """
+        if not test_cxs:
+            print("[BACKEND][FAIL] No cross-connects identified for monitoring.")
+            return False, {}
+
+        cx_names = {cx["name"] for cx in test_cxs}
+        print(f"[BACKEND] Starting active transmission monitoring for: {list(cx_names)}")
+
+        # Initialize tracking dictionary for each cross-connect
+        cx_tracker = {}
+        for cx in test_cxs:
+            cx_tracker[cx["name"]] = {
+                "states": {cx["state"]},
+                "pkt_history": [cx["pkt_rx_a"] + cx["pkt_rx_b"]],
+                "bps_history": [cx["bps_rx_a"] + cx["bps_rx_b"]],
+                "passed": False,
+                "reason": ""
+            }
+
+        # Calculate duration of the monitoring loop (minimum of 90 seconds or test duration - 5 seconds)
+        total_test_sec = test_duration_min * 60
+        monitor_duration_sec = min(90, total_test_sec - 5)
+        if monitor_duration_sec < 10:
+            monitor_duration_sec = total_test_sec
+
+        print(f"[BACKEND] Will poll cross-connect stats for {monitor_duration_sec} seconds...")
+
+        poll_interval = 5
+        start_time = time.time()
+
+        while time.time() - start_time < monitor_duration_sec:
+            time.sleep(poll_interval)
+            current_cxs = cls.get_layer3_cross_connects()
+            
+            for cx in current_cxs:
+                name = cx["name"]
+                if name in cx_names:
+                    tracker = cx_tracker[name]
+                    tracker["states"].add(cx["state"])
+                    tracker["pkt_history"].append(cx["pkt_rx_a"] + cx["pkt_rx_b"])
+                    tracker["bps_history"].append(cx["bps_rx_a"] + cx["bps_rx_b"])
+
+        # Perform final analysis for each tracked cross-connect
+        overall_success = True
+        print("\n" + "="*80)
+        print("                 BACKEND CROSS-CONNECT VALIDATION REPORT")
+        print("-"*80)
+        print(f"{'Cross-Connect Name':<35} | {'States Observed':<20} | {'Pkts Sent':<10} | {'Status':<8}")
+        print("-"*80)
+
+        for name, tracker in cx_tracker.items():
+            states = tracker["states"]
+            pkts = tracker["pkt_history"]
+            bps = tracker["bps_history"]
+
+            # 1. Check if transitioned to a running state at least once
+            running_observed = any(any(s in state.upper() for s in ["RUN", "RUNNING"]) for state in states)
+            
+            # 2. Check for active traffic (packets increased or bitrate > 100kbps observed)
+            traffic_observed = (pkts[-1] > pkts[0]) or any(b > 100000 for b in bps)
+            pkts_sent = pkts[-1] - pkts[0]
+
+            if not running_observed:
+                tracker["passed"] = False
+                tracker["reason"] = f"Never transitioned to running state (observed states: {list(states)})"
+                overall_success = False
+            elif not traffic_observed:
+                tracker["passed"] = False
+                tracker["reason"] = f"Running but no traffic transmitted (packets started and ended at {pkts[0]})"
+                overall_success = False
+            else:
+                tracker["passed"] = True
+                tracker["reason"] = "Active traffic verified successfully"
+
+            status_str = "PASSED" if tracker["passed"] else "FAILED"
+            states_str = ", ".join(list(states))
+            print(f"{name:<35} | {states_str:<20} | {pkts_sent:<10} | {status_str:<8}")
+
+        print("="*80 + "\n")
+
+        # Print failure details if any
+        if not overall_success:
+            print("[BACKEND][FAIL] The following devices/cross-connects failed validation:")
+            for name, tracker in cx_tracker.items():
+                if not tracker["passed"]:
+                    print(f"  - {name}: {tracker['reason']}")
+
+        return overall_success, cx_tracker
+
+    @classmethod
     def validate_throughput_backend(cls, prev_cxs: list, traffic_type: str = "tcp", direction: str = "dl", timeout_sec: int = 20) -> bool:
         """
         Backward compatible fallback that identifies, monitors, and verifies.

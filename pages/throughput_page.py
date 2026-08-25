@@ -521,32 +521,16 @@ class ThroughputPage(BasePage):
         except Exception as e:
             print(f"[WARNING] Failed to identify test cross-connects: {e}")
 
-        # Monitor active transmission mid-test (verify running state & packet increments)
-        mid_test_ok = False
+        # Monitor and verify active transmission of each device's cross-connect during the test run
+        backend_ok = False
         try:
-            mid_test_ok = LanforgeHelper.monitor_cxs_active(test_cxs, timeout_sec=20)
+            backend_ok, summary = LanforgeHelper.monitor_and_verify_throughput_transmission(test_cxs, duration)
         except Exception as e:
-            print(f"[WARNING] Exception during mid-test traffic monitoring: {e}")
+            print(f"[WARNING] Exception during traffic monitoring and verification: {e}")
 
         # 1. Wait until spinner turns to check icon (indicating test run is complete)
         wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
-
-        # Verify final transmission data after test execution has ended
-        final_ok = False
-        try:
-            final_ok = LanforgeHelper.verify_final_transmission(test_cxs)
-        except Exception as e:
-            print(f"[WARNING] Exception during final transmission verification: {e}")
-
-        backend_ok = mid_test_ok and final_ok
-        self.page._backend_validation_status = "PASS" if backend_ok else "FAIL"
-
-        assert backend_ok, (
-            f"Backend Validation FAILED: "
-            f"mid_test_active={mid_test_ok}, final_transmission_ok={final_ok}."
-        )
-
 
         # 2. Validate charts/graphs
         self.validate_charts(instance_name)
@@ -560,12 +544,21 @@ class ThroughputPage(BasePage):
         # 5. Copy & Preserve results directory before tab deletion
         self.copy_and_preserve_results(instance_name)
 
+        # Store backend validation outcome on page
+        self.page._backend_validation_status = "PASS" if backend_ok else "FAIL"
+
         # Attach PDF report path and test logs to request.node (pytest test item)
         if request and hasattr(request, "node"):
             if hasattr(self.page, "_pdf_report_path"):
                 setattr(request.node, "_pdf_report_path", getattr(self.page, "_pdf_report_path"))
             if hasattr(self.page, "_test_logs"):
                 setattr(request.node, "_test_logs", getattr(self.page, "_test_logs"))
+
+        # Assert backend validation success
+        assert backend_ok, (
+            f"Backend Validation FAILED: Not all participating client devices "
+            f"transmitted properly or transitioned to running state. Check console logs for details."
+        )
 
         # 6. Close test tab
         if auto_close_tab:

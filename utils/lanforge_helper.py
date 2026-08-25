@@ -182,85 +182,121 @@ class LanforgeHelper:
         return cx_list
 
     @classmethod
-    def validate_throughput_backend(cls, prev_cxs: list, traffic_type: str = "tcp", direction: str = "dl", timeout_sec: int = 20) -> bool:
+    def identify_test_cxs(cls, prev_cxs: list, traffic_type: str, direction: str) -> list:
         """
-        Validates that a new Throughput Layer-3 cross-connect was created,
-        is in RUNNING state, and is actively transmitting traffic (packets/bytes increasing).
+        Identify the newly created cross-connects for this test by comparing against prev_cxs.
+        Filters by traffic_type and direction suffix (e.g. '_tcp_dl').
         """
-        print(f"[BACKEND] Initiating Throughput backend validation for {traffic_type.upper()} {direction.upper()}...")
-        
-        new_cx = None
-        start_time = time.time()
-        
         prev_names = {cx["name"] for cx in prev_cxs}
+        current_cxs = cls.get_layer3_cross_connects()
+        
+        candidates = [cx for cx in current_cxs if cx["name"] not in prev_names]
         match_suffix = f"_{traffic_type.lower()}_{direction.lower()}"
         
-        while time.time() - start_time < timeout_sec:
-            current_cxs = cls.get_layer3_cross_connects()
-            candidates = [cx for cx in current_cxs if cx["name"] not in prev_names]
-            
-            # Check for candidate matching traffic direction suffix (e.g. '_tcp_dl')
-            matching_candidates = [
-                cx for cx in candidates 
-                if match_suffix in cx["name"].lower()
-            ]
-            
-            if matching_candidates:
-                new_cx = matching_candidates[0]
-                break
-            elif candidates:
-                new_cx = candidates[0]
-                break
-                
-            time.sleep(2)
-            
-        if not new_cx:
-            print("[BACKEND][FAIL] No new Throughput cross-connect found in the backend.")
+        matching = [
+            cx for cx in candidates
+            if match_suffix in cx["name"].lower()
+        ]
+        
+        # If no suffix matches, but there are new candidates, return them as fallback
+        if not matching and candidates:
+            return candidates
+        return matching
+
+    @classmethod
+    def monitor_cxs_active(cls, test_cxs: list, timeout_sec: int = 15) -> bool:
+        """
+        Monitors the identified test cross-connects to ensure they transition to RUNNING
+        and show active traffic increments.
+        """
+        if not test_cxs:
+            print("[BACKEND][FAIL] No test cross-connects identified to monitor.")
             return False
             
-        cx_name = new_cx["name"]
-        print(f"[BACKEND][PASS] Identified new Throughput cross-connect: '{cx_name}'")
-
-        # Verify state is RUNNING
-        state = new_cx["state"]
-        if "RUNNING" not in state.upper():
-            for _ in range(6):
-                time.sleep(2)
-                current_cxs = cls.get_layer3_cross_connects()
-                match = [cx for cx in current_cxs if cx["name"] == cx_name]
-                if match and "RUNNING" in match[0]["state"].upper():
-                    state = match[0]["state"]
-                    new_cx = match[0]
-                    break
-            else:
-                print(f"[BACKEND][FAIL] Cross-connect '{cx_name}' is not running. State: '{state}'")
-                return False
-
-        print(f"[BACKEND][PASS] Cross-connect '{cx_name}' is RUNNING.")
-
-        # Check for active traffic (packet counters increasing)
-        initial_pkts = new_cx["pkt_rx_a"] + new_cx["pkt_rx_b"]
-        initial_bps = new_cx["bps_rx_a"] + new_cx["bps_rx_b"]
-
-        print(f"[BACKEND] Initial stats for '{cx_name}': {initial_pkts} packets, {initial_bps} bps.")
+        cx_names = {cx["name"] for cx in test_cxs}
+        print(f"[BACKEND] Monitoring cross-connects: {list(cx_names)}")
         
-        # Wait 4 seconds to observe packet transmission delta
+        # 1. Wait for all monitored cross-connects to be in RUNNING state
+        start_time = time.time()
+        running_ok = False
+        while time.time() - start_time < timeout_sec:
+            current_cxs = cls.get_layer3_cross_connects()
+            active_matches = [cx for cx in current_cxs if cx["name"] in cx_names]
+            
+            # Check if all matching cross-connects are RUNNING
+            if len(active_matches) >= len(cx_names) and all("RUNNING" in cx["state"].upper() for cx in active_matches):
+                running_ok = True
+                break
+            time.sleep(2)
+            
+        if not running_ok:
+            current_cxs = cls.get_layer3_cross_connects()
+            states = {cx["name"]: cx["state"] for cx in current_cxs if cx["name"] in cx_names}
+            print(f"[BACKEND][FAIL] Not all cross-connects transitioned to RUNNING. Current states: {states}")
+            return False
+            
+        print("[BACKEND][PASS] All test cross-connects are RUNNING.")
+        
+        # 2. Capture initial baseline of packets/bytes for the running cross-connects
+        current_cxs = cls.get_layer3_cross_connects()
+        initial_stats = {
+            cx["name"]: (cx["pkt_rx_a"] + cx["pkt_rx_b"], cx["bps_rx_a"] + cx["bps_rx_b"])
+            for cx in current_cxs if cx["name"] in cx_names
+        }
+        
+        # Wait 4 seconds to observe traffic delta
         time.sleep(4)
         
         current_cxs = cls.get_layer3_cross_connects()
-        match = [cx for cx in current_cxs if cx["name"] == cx_name]
-        if not match:
-            print(f"[BACKEND][FAIL] Cross-connect '{cx_name}' disappeared during traffic test.")
+        success = True
+        for cx in current_cxs:
+            if cx["name"] in cx_names:
+                init_pkts, init_bps = initial_stats.get(cx["name"], (0, 0))
+                final_pkts = cx["pkt_rx_a"] + cx["pkt_rx_b"]
+                final_bps = cx["bps_rx_a"] + cx["bps_rx_b"]
+                
+                print(f"[BACKEND] Stats for '{cx['name']}': Initial={init_pkts} pkts, Final={final_pkts} pkts; Initial={init_bps} bps, Final={final_bps} bps")
+                if final_pkts > init_pkts or final_bps > 100000:
+                    print(f"[BACKEND][PASS] Active traffic verified on '{cx['name']}'.")
+                else:
+                    print(f"[BACKEND][FAIL] Traffic stalled on '{cx['name']}'.")
+                    success = False
+                    
+        return success
+
+    @classmethod
+    def verify_final_transmission(cls, test_cxs: list) -> bool:
+        """
+        After the test has ended, checks that every test cross-connect successfully
+        transmitted a non-trivial amount of traffic (meaning devices transmitted properly).
+        """
+        if not test_cxs:
+            print("[BACKEND][FAIL] No test cross-connects were identified to verify final transmission.")
             return False
             
-        final_pkts = match[0]["pkt_rx_a"] + match[0]["pkt_rx_b"]
-        final_bps = match[0]["bps_rx_a"] + match[0]["bps_rx_b"]
+        cx_names = {cx["name"] for cx in test_cxs}
+        current_cxs = cls.get_layer3_cross_connects()
         
-        print(f"[BACKEND] Current stats for '{cx_name}': {final_pkts} packets, {final_bps} bps.")
+        print("[BACKEND] Verifying final transmission data for test cross-connects...")
         
-        if final_pkts > initial_pkts or final_bps > 100000:
-            print(f"[BACKEND][PASS] Active traffic verified! Packet counter increased by {final_pkts - initial_pkts} on '{cx_name}'.")
-            return True
-        else:
-            print(f"[BACKEND][FAIL] Stalled traffic detected. Packet counter did not increase on '{cx_name}'.")
-            return False
+        success = True
+        for cx in current_cxs:
+            if cx["name"] in cx_names:
+                total_pkts = cx["pkt_rx_a"] + cx["pkt_rx_b"]
+                print(f"[BACKEND] Final total packets for '{cx['name']}': {total_pkts}")
+                # We expect at least 100 packets to have been transmitted during the test run
+                if total_pkts >= 100:
+                    print(f"[BACKEND][PASS] '{cx['name']}' successfully transmitted properly ({total_pkts} packets).")
+                else:
+                    print(f"[BACKEND][FAIL] '{cx['name']}' failed to transmit properly (only {total_pkts} packets).")
+                    success = False
+                    
+        return success
+
+    @classmethod
+    def validate_throughput_backend(cls, prev_cxs: list, traffic_type: str = "tcp", direction: str = "dl", timeout_sec: int = 20) -> bool:
+        """
+        Backward compatible fallback that identifies, monitors, and verifies.
+        """
+        test_cxs = cls.identify_test_cxs(prev_cxs, traffic_type, direction)
+        return cls.monitor_cxs_active(test_cxs, timeout_sec)

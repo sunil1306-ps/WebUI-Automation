@@ -502,27 +502,50 @@ class ThroughputPage(BasePage):
 
         self.run_test()
 
-        # Perform backend cross-connect validation mid-test
-        backend_ok = False
+        # Wait for "Stop Test" button to become visible, indicating the test has started
+        print("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
         try:
-            backend_ok = LanforgeHelper.validate_throughput_backend(
-                prev_cxs, 
-                traffic_type=traffic_type, 
-                direction=direction, 
-                timeout_sec=20
-            )
+            stop_btn = self.page.locator("button:has-text('Stop Test')")
+            # Wait up to 30 seconds for the test to begin
+            stop_btn.first.wait_for(state="visible", timeout=30000)
+            print("[INFO] 'Stop Test' button is visible. Test has successfully started.")
         except Exception as e:
-            print(f"[WARNING] Exception during backend validation: {e}")
+            print(f"[WARNING] Timed out waiting for 'Stop Test' button: {e}")
 
-        # Store backend validation outcome on page
-        self.page._backend_validation_status = "PASS" if backend_ok else "FAIL"
+        # Identify newly created cross-connects for this test instance
+        test_cxs = []
+        try:
+            test_cxs = LanforgeHelper.identify_test_cxs(prev_cxs, traffic_type, direction)
+            print(f"[BACKEND] Identified test cross-connects: {[cx['name'] for cx in test_cxs]}")
+        except Exception as e:
+            print(f"[WARNING] Failed to identify test cross-connects: {e}")
 
-        # Assert backend validation success
-        assert backend_ok, "Backend Validation FAILED: Throughput cross-connects not created, not running, or stalled."
+        # Monitor active transmission mid-test (verify running state & packet increments)
+        mid_test_ok = False
+        try:
+            mid_test_ok = LanforgeHelper.monitor_cxs_active(test_cxs, timeout_sec=20)
+        except Exception as e:
+            print(f"[WARNING] Exception during mid-test traffic monitoring: {e}")
 
-        # 1. Wait until spinner turns to check icon
+        # 1. Wait until spinner turns to check icon (indicating test run is complete)
         wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
+
+        # Verify final transmission data after test execution has ended
+        final_ok = False
+        try:
+            final_ok = LanforgeHelper.verify_final_transmission(test_cxs)
+        except Exception as e:
+            print(f"[WARNING] Exception during final transmission verification: {e}")
+
+        backend_ok = mid_test_ok and final_ok
+        self.page._backend_validation_status = "PASS" if backend_ok else "FAIL"
+
+        assert backend_ok, (
+            f"Backend Validation FAILED: "
+            f"mid_test_active={mid_test_ok}, final_transmission_ok={final_ok}."
+        )
+
 
         # 2. Validate charts/graphs
         self.validate_charts(instance_name)

@@ -506,7 +506,7 @@ class ThroughputPage(BasePage):
         # Wait for "Stop Test" button to become visible, indicating the test has started
         print("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
         try:
-            stop_btn = self.page.locator("button:has-text('Stop Test')")
+            stop_btn = self.page.locator("button:has-text('Stop Test')").filter(visible=True)
             # Wait up to 5 minutes (300 seconds) for the test to begin
             stop_btn.first.wait_for(state="visible", timeout=300000)
             print("[INFO] 'Stop Test' button is visible. Test has successfully started.")

@@ -15,40 +15,8 @@ from utils.config import Config
 
 
 def _attach_report_extras(page, extras):
-    """Helper to attach PDF report link and test logs directly to pytest-html extras fixture."""
-    if not extras:
-        return
-    pdf_path = getattr(page, "_pdf_report_path", None)
-    if pdf_path:
-        import os
-        rel_pdf = os.path.relpath(pdf_path, start="reports").replace("\\", "/")
-        try:
-            extras.append(extras.url(rel_pdf, name="PDF Report"))
-            extras.append(extras.html(
-                f"<div style='margin:10px 0;padding:10px;background:#eef6ff;border:1px solid #b6d4fe;border-radius:4px;'>"
-                f"<b>📄 PDF Report: </b><a href='{rel_pdf}' target='_blank' style='font-weight:bold;color:#0d6efd;font-size:14px;'>Open {os.path.basename(pdf_path)}</a>"
-                f"</div>"
-            ))
-        except Exception as e:
-            print(f"[WARNING] Could not attach PDF link to extras: {e}")
-
-    test_logs = getattr(page, "_test_logs", None)
-    if not test_logs:
-        cli_logs = getattr(page, "_cli_logs", [])
-        if cli_logs:
-            test_logs = "\n".join(cli_logs)
-
-    if test_logs:
-        try:
-            extras.append(extras.text(test_logs, name="Test Execution Logs"))
-            extras.append(extras.html(
-                f"<details open style='margin:10px 0;border:1px solid #333;padding:8px;border-radius:4px;background:#1e1e1e;color:#dcdcdc;'>"
-                f"<summary style='cursor:pointer;font-weight:bold;color:#4da6ff;'>📋 View Test Execution & WebUI Logs</summary>"
-                f"<pre style='white-space:pre-wrap;word-break:break-word;font-size:12px;margin-top:8px;max-height:400px;overflow-y:auto;background:#121212;padding:10px;border-radius:4px;'>{test_logs}</pre>"
-                f"</details>"
-            ))
-        except Exception as e:
-            print(f"[WARNING] Could not attach logs to extras: {e}")
+    """No-op as attachments are handled automatically by conftest.py hook."""
+    pass
 
 
 @pytest.mark.interop

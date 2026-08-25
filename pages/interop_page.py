@@ -466,6 +466,7 @@ class InteropPage(BasePage):
         clean_os = os_type.strip().replace(" ", "_")
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         instance_name = f"Interop_{clean_os}_{traffic_type.upper()}_{direction.upper()}_{timestamp}"
+        self.page._current_instance_name = instance_name
 
         # Configure & Run
         self.configure_interop(
@@ -477,10 +478,45 @@ class InteropPage(BasePage):
             rate_mbps=rate,
         )
 
+        # Retrieve initial cross-connect baseline before starting the test
+        from utils.lanforge_helper import LanforgeHelper
+        prev_cxs = []
+        try:
+            prev_cxs = LanforgeHelper.get_layer3_cross_connects()
+        except Exception as e:
+            print(f"[WARNING] Failed getting initial cross-connects: {e}")
+
         self.run_test()
 
+        # Wait for "Stop Test" button to become visible, indicating the test has started
+        print("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
+        try:
+            stop_btn = self.page.locator("button:has-text('Stop Test'):visible")
+            # Wait up to 5 minutes (300 seconds) for the test to begin
+            stop_btn.first.wait_for(state="visible", timeout=300000)
+            print("[INFO] 'Stop Test' button is visible. Test has successfully started.")
+        except Exception as e:
+            print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
+
+        # Identify newly created cross-connects for this test instance
+        test_cxs = []
+        try:
+            test_cxs = LanforgeHelper.identify_test_cxs(prev_cxs, traffic_type, direction)
+            print(f"[BACKEND] Identified test cross-connects: {[cx['name'] for cx in test_cxs]}")
+        except Exception as e:
+            print(f"[WARNING] Failed to identify test cross-connects: {e}")
+
+        # Monitor and verify active transmission of each device's cross-connect during the sequential test run
+        backend_ok = False
+        try:
+            backend_ok, summary = LanforgeHelper.monitor_and_verify_sequential_transmission(test_cxs, duration, self)
+        except Exception as e:
+            print(f"[WARNING] Exception during traffic monitoring and verification: {e}")
+
         # 1. Wait until spinner turns to check icon
-        wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer
+        # In sequential runs, wait timeout scales with the number of devices
+        num_devices = len(test_cxs) if test_cxs else 1
+        wait_timeout = (num_devices * duration * 60) + 180  # sequential duration + 3 minutes setup buffer
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         # 2. Validate charts/graphs
@@ -495,6 +531,9 @@ class InteropPage(BasePage):
         # 5. Copy & Preserve results directory before tab deletion
         self.copy_and_preserve_results(instance_name)
 
+        # Store backend validation outcome on page
+        self.page._backend_validation_status = "PASS" if backend_ok else "FAIL"
+
         # Attach PDF report path and test logs to request.node (pytest test item)
         if request and hasattr(request, "node"):
             if hasattr(self.page, "_pdf_report_path"):
@@ -502,8 +541,16 @@ class InteropPage(BasePage):
             if hasattr(self.page, "_test_logs"):
                 setattr(request.node, "_test_logs", getattr(self.page, "_test_logs"))
 
+        # Assert backend validation success
+        assert backend_ok, (
+            f"Backend Validation FAILED: Not all participating sequential client devices "
+            f"transmitted properly or transitioned to running state. Check console logs for details."
+        )
+
         # 6. Close test tab
         if auto_close_tab:
             self.close_test_tab(instance_name)
+            if hasattr(self.page, "_current_instance_name"):
+                delattr(self.page, "_current_instance_name")
 
         return instance_name

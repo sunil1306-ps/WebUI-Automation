@@ -109,13 +109,12 @@ def clean_test_tabs_teardown(page, request):
     # Teardown phase: Runs BEFORE the page fixture context is closed
     instance_name = getattr(page, "_current_instance_name", None)
     if instance_name:
-        print(f"[TEARDOWN] Test failed/interrupted with open tab. Cleaning up tab '{instance_name}'...")
         try:
             from pages.throughput_page import ThroughputPage
             tp = ThroughputPage(page)
-            tp.close_test_tab(instance_name)
-        except Exception as e:
-            print(f"[WARNING] Teardown clean up failed: {e}")
+            tp.close_test_tab(instance_name, silent=True)
+        except Exception:
+            pass
         finally:
             if hasattr(page, "_current_instance_name"):
                 delattr(page, "_current_instance_name")

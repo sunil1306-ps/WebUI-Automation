@@ -425,7 +425,7 @@ class ThroughputPage(BasePage):
         else:
             print(f"[WARNING] Generate/View Report button not found for instance '{instance_name}'.")
 
-    def close_test_tab(self, instance_name: str):
+    def close_test_tab(self, instance_name: str, silent: bool = False):
         """Close the test instance tab by clicking its close icon and accepting the deletion alert dialog."""
         handler = lambda dialog: dialog.accept()
         self.page.on("dialog", handler)
@@ -437,7 +437,8 @@ class ThroughputPage(BasePage):
                 if close_icon.count() > 0 and close_icon.first.is_visible():
                     close_icon.first.click(force=True)
                     self.page.wait_for_timeout(1000)
-                    print(f"[INFO] Accepted deletion alert dialog & closed test tab for instance '{instance_name}'.")
+                    if not silent:
+                        print(f"[INFO] Accepted deletion alert dialog & closed test tab for instance '{instance_name}'.")
         finally:
             try:
                 self.page.remove_listener("dialog", handler)

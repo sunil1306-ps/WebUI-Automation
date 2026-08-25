@@ -10,12 +10,12 @@
 # 1. Global WebUI & Infrastructure Configuration
 # -----------------------------------------------------------------------------
 webui:
-  base_url: "http://192.168.10.96:5454"      # Interop WebUI URL
+  base_url: "http://192.168.10.68:5454"      # Interop WebUI URL
   username: "tester@lanforge.com"                          # WebUI Username
   password: "lanforge"                               # WebUI Password
 
 lanforge:
-  ip: "192.168.10.96"                        # Manager IP address
+  ip: "192.168.10.68"                        # Manager IP address
   port: "4001"                               # Manager CLI Port
   realm: 25                                  # Target Realm ID
 
@@ -42,7 +42,7 @@ upgrade:
 # -----------------------------------------------------------------------------
 configuration:
   # Upstream Manager IP / Name shown in Configure Wi-Fi modal
-  upstream: "192.168.0.36"
+  upstream: "192.168.0.51"
 
   # Security Profiles (defines per-security SSIDs and Passwords for automated test iterations)
   security_profiles:
@@ -190,7 +190,7 @@ ping:
   target_types: "port, custom"               # Selected target types to run ("port", "custom", or "port, custom")
   durations_minutes: "1"                     # Test duration(s) in minutes (e.g. "1, 5")
   packet_delay_seconds: 1                    # Packet-to-packet delay in seconds (1s interval)
-  port_target_ip: "192.168.10.96"           # Upstream IP selected from dropdown when target_type is 'port'
+  port_target_ip: "192.168.10.68"           # Upstream IP selected from dropdown when target_type is 'port'
   custom_target: "www.google.com"           # IP address or DNS hostname filled into input when target_type is 'custom'
 
   # Results & PDF Report Storage Directory Paths
@@ -206,7 +206,7 @@ mixed_traffic:
   parallel_duration_minutes: "1"             # Duration for parallel execution (e.g. "1")
   
   # Ping Sub-test Parameters
-  ping_target: "192.168.10.96"               # Target IP or hostname
+  ping_target: "192.168.10.68"               # Target IP or hostname
   ping_interval_seconds: 1                   # Packet interval in seconds
   ping_duration_minutes: 1                   # Ping duration for series execution
   

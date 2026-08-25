@@ -479,6 +479,7 @@ class ThroughputPage(BasePage):
         clean_os = os_type.strip().replace(" ", "_")
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         instance_name = f"Throughput_{clean_os}_{traffic_type.upper()}_{direction.upper()}_{timestamp}"
+        self.page._current_instance_name = instance_name
 
         # Configure & Run
         self.configure_throughput(
@@ -506,11 +507,11 @@ class ThroughputPage(BasePage):
         print("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
         try:
             stop_btn = self.page.locator("button:has-text('Stop Test')")
-            # Wait up to 30 seconds for the test to begin
-            stop_btn.first.wait_for(state="visible", timeout=30000)
+            # Wait up to 5 minutes (300 seconds) for the test to begin
+            stop_btn.first.wait_for(state="visible", timeout=300000)
             print("[INFO] 'Stop Test' button is visible. Test has successfully started.")
         except Exception as e:
-            print(f"[WARNING] Timed out waiting for 'Stop Test' button: {e}")
+            print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
 
         # Identify newly created cross-connects for this test instance
         test_cxs = []
@@ -569,5 +570,7 @@ class ThroughputPage(BasePage):
         # 6. Close test tab
         if auto_close_tab:
             self.close_test_tab(instance_name)
+            if hasattr(self.page, "_current_instance_name"):
+                delattr(self.page, "_current_instance_name")
 
         return instance_name

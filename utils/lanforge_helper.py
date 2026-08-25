@@ -223,8 +223,8 @@ class LanforgeHelper:
             current_cxs = cls.get_layer3_cross_connects()
             active_matches = [cx for cx in current_cxs if cx["name"] in cx_names]
             
-            # Check if all matching cross-connects are RUNNING
-            if len(active_matches) >= len(cx_names) and all("RUNNING" in cx["state"].upper() for cx in active_matches):
+            # Check if all matching cross-connects are RUNNING or in Run state
+            if len(active_matches) >= len(cx_names) and all(any(s in cx["state"].upper() for s in ["RUN", "RUNNING"]) for cx in active_matches):
                 running_ok = True
                 break
             time.sleep(2)

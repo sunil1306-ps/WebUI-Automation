@@ -552,15 +552,19 @@ class ThroughputPage(BasePage):
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         # 2. Validate charts/graphs
+        self.page.wait_for_timeout(500)
         self.validate_charts(instance_name)
 
         # 3. Validate logs & attach to page
+        self.page.wait_for_timeout(500)
         self.validate_logs(instance_name)
 
         # 4. Generate & Verify Report (confirm text changes to 'View Report')
+        self.page.wait_for_timeout(500)
         self.generate_and_verify_report(instance_name)
 
         # 5. Copy & Preserve results directory before tab deletion
+        self.page.wait_for_timeout(500)
         self.copy_and_preserve_results(instance_name)
 
         # Store backend validation outcome on page
@@ -581,6 +585,7 @@ class ThroughputPage(BasePage):
 
         # 6. Close test tab
         if auto_close_tab:
+            self.page.wait_for_timeout(500)
             self.close_test_tab(instance_name)
             if hasattr(self.page, "_current_instance_name"):
                 delattr(self.page, "_current_instance_name")

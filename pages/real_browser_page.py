@@ -415,6 +415,14 @@ class RealBrowserPage(BasePage):
         if self.is_last_test_running():
             self.wait_for_last_test_completion()
 
+        # Retrieve initial Layer 4 endpoint baseline before starting the test
+        from utils.lanforge_helper import LanforgeHelper
+        prev_l4 = []
+        try:
+            prev_l4 = LanforgeHelper.get_layer4_endpoints()
+        except Exception as e:
+            print(f"[WARNING] Failed getting initial L4 baselines: {e}")
+
         # Create new test instance tab
         self.create_new_test_tab()
 
@@ -443,21 +451,53 @@ class RealBrowserPage(BasePage):
 
         self.run_test()
 
-        # 1. Wait until spinner turns to check icon
-        wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
+        # 1. Wait until 20 seconds before test completion to perform L4 endpoint verification
+        try:
+            dur_val = int(duration)
+        except ValueError:
+            try:
+                dur_val = int(float(duration))
+            except ValueError:
+                dur_val = 1
+        
+        wait_before_check = max(10, dur_val * 60 - 20)
+        print(f"[INFO] Waiting {wait_before_check}s before performing L4 backend transmission verification (20 seconds before test completes)...")
+        self.page.wait_for_timeout(wait_before_check * 1000)
 
-        # 2. Validate charts/graphs
+        # 2. Identify test L4 endpoints
+        test_l4_eps = []
+        try:
+            current_l4 = LanforgeHelper.get_layer4_endpoints()
+            test_l4_eps = LanforgeHelper.identify_test_l4_endpoints(prev_l4, current_l4)
+            print(f"[BACKEND] Identified test L4 endpoints: {[ep['name'] for ep in test_l4_eps]}")
+        except Exception as e:
+            print(f"[WARNING] Failed to identify test L4 endpoints: {e}")
+
+        # 3. Verify sequential/active transmission of Layer 4 endpoints
+        backend_ok = False
+        try:
+            backend_ok, summary = LanforgeHelper.verify_l4_transmission_at_end(test_l4_eps, prev_l4)
+        except Exception as e:
+            print(f"[WARNING] Exception during L4 transmission verification: {e}")
+
+        # 4. Wait until spinner turns to check icon for final completion
+        print("[INFO] Waiting for final test completion icon in UI...")
+        self.wait_for_test_completion(instance_name, timeout_sec=180)
+
+        # 5. Validate charts/graphs
         self.validate_charts(instance_name)
 
-        # 3. Validate logs & attach to page
+        # 6. Validate logs & attach to page
         self.validate_logs(instance_name)
 
-        # 4. Generate & Verify Report
+        # 7. Generate & Verify Report
         self.generate_and_verify_report(instance_name)
 
-        # 5. Copy & Preserve results directory before tab deletion
+        # 8. Copy & Preserve results directory before tab deletion
         self.copy_and_preserve_results(instance_name)
+
+        # Store backend validation outcome on page
+        self.page._backend_validation_status = "PASS" if backend_ok else "FAIL"
 
         # Attach PDF report path and test logs to request.node (pytest test item)
         if request and hasattr(request, "node"):
@@ -466,7 +506,13 @@ class RealBrowserPage(BasePage):
             if hasattr(self.page, "_test_logs"):
                 setattr(request.node, "_test_logs", getattr(self.page, "_test_logs"))
 
-        # 6. Close test tab
+        # Assert backend validation success
+        assert backend_ok, (
+            f"Backend Validation FAILED: Not all Layer 4 real-browser endpoints "
+            f"successfully loaded URLs or transmitted data during the test run."
+        )
+
+        # 9. Close test tab
         if auto_close_tab:
             self.close_test_tab(instance_name)
 

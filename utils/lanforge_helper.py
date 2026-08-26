@@ -503,3 +503,112 @@ class LanforgeHelper:
         """
         test_cxs = cls.identify_test_cxs(prev_cxs, traffic_type, direction)
         return cls.monitor_cxs_active(test_cxs, timeout_sec)
+
+    @classmethod
+    def get_layer4_endpoints(cls) -> list:
+        """Get list of all Layer 4-7 endpoints currently present on the system."""
+        data = cls.query_endpoint("/layer4/?fields=name,status,bytes-rd,bytes-wr,total-urls,urls/s,total-err")
+        l4_list = []
+        if not data:
+            return []
+            
+        endpoints = data.get("endpoint", [])
+        if isinstance(endpoints, list):
+            for item in endpoints:
+                if isinstance(item, dict):
+                    for name, info in item.items():
+                        if isinstance(info, dict):
+                            l4_list.append({
+                                "name": name,
+                                "status": info.get("status", ""),
+                                "bytes_rd": int(info.get("bytes-rd", 0)),
+                                "bytes_wr": int(info.get("bytes-wr", 0)),
+                                "total_urls": int(info.get("total-urls", 0)),
+                                "urls_per_sec": float(info.get("urls/s", 0.0)),
+                                "total_err": int(info.get("total-err", 0))
+                            })
+        return l4_list
+
+    @classmethod
+    def identify_test_l4_endpoints(cls, prev_l4: list, current_l4: list) -> list:
+        """Identifies newly created or active Layer 4 endpoints for the current test run."""
+        prev_names = {ep["name"] for ep in prev_l4}
+        test_eps = [ep for ep in current_l4 if ep["name"] not in prev_names]
+        
+        # If no new ones are created, fallback to all L4 endpoints starting with "rb_"
+        if not test_eps:
+            test_eps = [ep for ep in current_l4 if ep["name"].startswith("rb_") or "http" in ep["name"].lower()]
+            
+        return test_eps
+
+    @classmethod
+    def verify_l4_transmission_at_end(cls, test_l4_eps: list, prev_l4_eps: list) -> tuple:
+        """
+        Verifies that each identified Layer 4 endpoint successfully completed its run.
+        Queries the final L4 stats from LANforge and compares them to the baseline (prev_l4_eps).
+        """
+        if not test_l4_eps:
+            print("[BACKEND][FAIL] No Layer 4 endpoints identified for verification.")
+            return False, {}
+
+        ep_names = {ep["name"] for ep in test_l4_eps}
+        print(f"[BACKEND] Starting final Layer 4 verification for: {list(ep_names)}")
+
+        # Query final L4 endpoint stats
+        final_l4 = cls.get_layer4_endpoints()
+
+        prev_map = {ep["name"]: ep for ep in prev_l4_eps}
+        final_map = {ep["name"]: ep for ep in final_l4}
+
+        l4_tracker = {}
+        overall_success = True
+
+        for name in ep_names:
+            prev_ep = prev_map.get(name, {"bytes_rd": 0, "bytes_wr": 0, "total_urls": 0})
+            final_ep = final_map.get(name, {"bytes_rd": 0, "bytes_wr": 0, "total_urls": 0, "status": "Stopped", "total_err": 0})
+
+            prev_bytes = prev_ep["bytes_rd"] + prev_ep["bytes_wr"]
+            final_bytes = final_ep["bytes_rd"] + final_ep["bytes_wr"]
+            bytes_sent = final_bytes - prev_bytes
+
+            prev_urls = prev_ep["total_urls"]
+            final_urls = final_ep["total_urls"]
+            urls_count = final_urls - prev_urls
+
+            # Passed if total_urls increased OR bytes increased
+            passed = (urls_count > 0) or (bytes_sent > 1024)
+
+            l4_tracker[name] = {
+                "start_bytes": prev_bytes,
+                "end_bytes": final_bytes,
+                "bytes_sent": bytes_sent,
+                "start_urls": prev_urls,
+                "end_urls": final_urls,
+                "urls_count": urls_count,
+                "status": final_ep["status"],
+                "passed": passed,
+                "reason": f"Verified: {urls_count} URLs loaded, {bytes_sent} bytes transferred" if passed else "No traffic or URL loads detected"
+            }
+            if not passed:
+                overall_success = False
+
+        # Print detailed report
+        print("\n" + "="*90)
+        print("          FINAL LAYER 4-7 ENDPOINT VALIDATION REPORT (AT END)")
+        print("-"*90)
+        print(f"{'Endpoint Name':<30} | {'Start Bytes':<12} | {'End Bytes':<12} | {'URLs Loaded':<12} | {'Status':<8} | {'Result':<8}")
+        print("-"*90)
+
+        for name, tracker in l4_tracker.items():
+            result_str = "PASSED" if tracker["passed"] else "FAILED"
+            print(f"{name:<30} | {tracker['start_bytes']:<12} | {tracker['end_bytes']:<12} | {tracker['urls_count']:<12} | {tracker['status']:<8} | {result_str:<8}")
+
+        print("="*90 + "\n")
+
+        if not overall_success:
+            print("[BACKEND][FAIL] The following Layer 4 endpoints failed verification:")
+            for name, tracker in l4_tracker.items():
+                if not tracker["passed"]:
+                    print(f"  - {name}: {tracker['reason']}")
+
+        return overall_success, l4_tracker

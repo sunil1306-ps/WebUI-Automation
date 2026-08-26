@@ -393,6 +393,7 @@ class RealBrowserPage(BasePage):
                     except Exception:
                         pass
                     
+                    self.page.wait_for_timeout(500)
                     close_icon.first.click(force=True)
                     
                     # Wait for tab to disappear
@@ -403,6 +404,7 @@ class RealBrowserPage(BasePage):
                     except Exception:
                         # Retry once on slow page loads
                         try:
+                            self.page.wait_for_timeout(500)
                             close_icon.first.click(force=True)
                             tab_button.wait_for(state="hidden", timeout=5000)
                             if not silent:
@@ -505,19 +507,24 @@ class RealBrowserPage(BasePage):
         self.wait_for_test_completion(instance_name, timeout_sec=180)
 
         # 5. Validate charts/graphs
+        self.page.wait_for_timeout(500)
         self.validate_charts(instance_name)
 
         # 6. Validate logs & attach to page
+        self.page.wait_for_timeout(500)
         self.validate_logs(instance_name)
 
         # 7. Generate & Verify Report
+        self.page.wait_for_timeout(500)
         self.generate_and_verify_report(instance_name)
 
         # 8. Copy & Preserve results directory before tab deletion
+        self.page.wait_for_timeout(500)
         self.copy_and_preserve_results(instance_name)
 
         try:
             # Store backend validation outcome on page
+            self.page.wait_for_timeout(500)
             self.page._backend_validation_status = "PASS" if backend_ok else "FAIL"
 
             # Attach PDF report path and test logs to request.node (pytest test item)

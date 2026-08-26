@@ -473,6 +473,15 @@ class RealBrowserPage(BasePage):
 
         self.run_test()
 
+        # Wait for "Stop Test" button to become visible, indicating the test has started
+        print("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
+        try:
+            stop_btn = self.page.locator("button:has-text('Stop Test'):visible")
+            stop_btn.wait_for(state="visible", timeout=300000)
+            print("[INFO] 'Stop Test' button is visible. Test has successfully started.")
+        except Exception as e:
+            print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
+
         # 1. Wait until 20 seconds before test completion to perform L4 endpoint verification
         try:
             dur_val = int(duration)

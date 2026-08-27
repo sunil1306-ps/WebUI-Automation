@@ -1231,10 +1231,9 @@ class LanforgeHelper:
             states = tracker["states"]
             pkts = tracker["pkts"]
             bps = tracker["bps"]
-            running = any(any(s in state.upper() for s in ["RUN", "RUNNING", "STOP"]) for state in states)
-            traffic = (max(pkts) > 0) or any(b > 0 for b in bps) or running
-            status_str = "PASSED" if (running or traffic) else "FAILED"
-            if not (running or traffic):
+            has_traffic = (max(pkts) > 0) or any(b > 0 for b in bps)
+            status_str = "PASSED" if has_traffic else "FAILED"
+            if not has_traffic:
                 overall_success = False
             states_str = ", ".join(list(states))
             print(f"{'Layer 3':<15} | {name:<38} | {states_str:<18} | {max(pkts):<12} | {status_str:<8}")
@@ -1244,7 +1243,7 @@ class LanforgeHelper:
             statuses = tracker["statuses"]
             bytes_list = tracker["bytes"]
             urls_list = tracker["urls"]
-            activity = (max(bytes_list) > 0) or (max(urls_list) > 0) or len(statuses) > 0
+            activity = (max(bytes_list) > 0) or (max(urls_list) > 0)
             status_str = "PASSED" if activity else "FAILED"
             if not activity:
                 overall_success = False
@@ -1258,9 +1257,9 @@ class LanforgeHelper:
             rx_list = tracker["rx_pkts"]
             tx_list = tracker["tx_pkts"]
             pkts_total = max(max(rx_list) if rx_list else 0, max(tx_list) if tx_list else 0)
-            running = len(states) > 0 or pkts_total > 0
-            status_str = "PASSED" if running else "FAILED"
-            if not running:
+            has_traffic = pkts_total > 0
+            status_str = "PASSED" if has_traffic else "FAILED"
+            if not has_traffic:
                 overall_success = False
             states_str = ", ".join(list(states))
             print(f"{'Generic (Ping)':<15} | {name:<38} | {states_str:<18} | {pkts_total:<12} | {status_str:<8}")

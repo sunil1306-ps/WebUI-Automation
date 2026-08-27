@@ -736,6 +736,35 @@ class MixedTrafficPage(BasePage):
             if pdf_p:
                 AllureHelper.attach_file(pdf_p, name=f"LANforge Instance Report ({instance_name})")
 
+            if summary and isinstance(summary, dict):
+                md_table = f"### 📊 Mixed Traffic Cross-Connect Validation Summary ({instance_name})\n\n"
+                md_table += f"| Category | Cross-Connect / Endpoint Name | Traffic Summary | Status |\n"
+                md_table += f"| :--- | :--- | :--- | :--- |\n"
+                
+                # L3
+                for name, tracker in summary.get("l3", {}).items():
+                    if not (name.endswith("-A") or name.endswith("-B")):
+                        pkts = max(tracker.get("pkts", [0]))
+                        res = "PASSED" if pkts > 0 else "FAILED"
+                        md_table += f"| `Layer 3` | `{name}` | `{pkts} Pkts` | `{res}` |\n"
+                
+                # L4
+                for name, tracker in summary.get("l4", {}).items():
+                    bytes_cnt = max(tracker.get("bytes", [0]))
+                    urls_cnt = max(tracker.get("urls", [0]))
+                    res = "PASSED" if (bytes_cnt > 0 or urls_cnt > 0) else "FAILED"
+                    md_table += f"| `Layer 4-7` | `{name}` | `{bytes_cnt} B / {urls_cnt} URLs` | `{res}` |\n"
+
+                # Generic
+                for name, tracker in summary.get("generic", {}).items():
+                    rx_list = tracker.get("rx_pkts", [0])
+                    tx_list = tracker.get("tx_pkts", [0])
+                    total_pkts = max(max(rx_list) if rx_list else 0, max(tx_list) if tx_list else 0)
+                    res = "PASSED" if total_pkts > 0 else "FAILED"
+                    md_table += f"| `Generic (Ping)` | `{name}` | `{total_pkts} Pkts` | `{res}` |\n"
+
+                AllureHelper.attach_markdown("Mixed Traffic Validation Matrix", md_table)
+
             logs_p = getattr(self.page, "_test_logs", None)
             if not logs_p:
                 cli_logs = getattr(self.page, "_cli_logs", [])
@@ -746,6 +775,9 @@ class MixedTrafficPage(BasePage):
                 AllureHelper.attach_text("Complete Execution & Step Logs", logs_p)
         except Exception as e:
             self.log(f"[WARNING] Allure direct attachment failed: {e}")
+
+        # Assert backend transmission verification succeeded
+        assert backend_ok, f"Mixed Traffic backend cross-connect transmission verification failed for instance '{instance_name}'."
 
         # Close test tab
         if auto_close_tab:

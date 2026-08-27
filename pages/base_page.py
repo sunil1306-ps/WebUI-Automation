@@ -136,7 +136,8 @@ class BasePage:
                     self.log(f"[WARNING] Could not close tab index {i}: {e}")
 
             if closed_count > 0:
-                self.log(f"[PASS] Successfully cleaned up {closed_count} leftover non-running test tab(s).")
+                self.log(f"[PASS] Successfully cleaned up {closed_count} leftover non-running test tab(s). Waiting for WebUI DOM to settle...")
+                self.page.wait_for_timeout(1500)
             else:
                 self.log("[INFO] All open tabs are active or clean.")
         finally:

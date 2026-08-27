@@ -58,8 +58,17 @@ class PingPage(BasePage):
         self.close_all_non_running_tabs()
         plus_btn = self.page.locator(self.ADD_TEST_BUTTON)
         expect(plus_btn).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
+
+        initial_tab_count = self.page.locator("button.tabsbutton").count()
         plus_btn.click(force=True)
-        self.page.wait_for_timeout(1000)
+        self.page.wait_for_timeout(1500)
+
+        # Retry click if WebUI was slow to process the new tab creation after cleanup
+        if self.page.locator("button.tabsbutton").count() <= initial_tab_count:
+            self.log("[INFO] Retrying '+' button click after tab cleanup...")
+            plus_btn.click(force=True)
+            self.page.wait_for_timeout(1000)
+
         self.log("[INFO] New Test Instance Tab Opened.")
 
     def get_last_test_instance(self):

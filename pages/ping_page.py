@@ -512,6 +512,24 @@ class PingPage(BasePage):
             if hasattr(self.page, "_test_logs"):
                 setattr(request.node, "_test_logs", getattr(self.page, "_test_logs"))
 
+        # Direct Allure Attachments
+        try:
+            from utils.allure_helper import AllureHelper
+            pdf_p = getattr(self.page, "_pdf_report_path", None)
+            if pdf_p:
+                AllureHelper.attach_file(pdf_p, name=f"LANforge Instance Report ({instance_name})")
+
+            logs_p = getattr(self.page, "_test_logs", None)
+            if not logs_p:
+                cli_logs = getattr(self.page, "_cli_logs", [])
+                if cli_logs:
+                    logs_p = "\n".join(cli_logs)
+
+            if logs_p:
+                AllureHelper.attach_text("Complete Execution & Step Logs", logs_p)
+        except Exception as e:
+            self.log(f"[WARNING] Allure direct attachment failed: {e}")
+
         # 6. Close test tab
         if auto_close_tab:
             self.close_test_tab(instance_name)

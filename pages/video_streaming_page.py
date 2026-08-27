@@ -509,6 +509,11 @@ class VideoStreamingPage(BasePage):
                 AllureHelper.attach_file(pdf_p, name=f"LANforge Instance Report ({instance_name})")
 
             logs_p = getattr(self.page, "_test_logs", None)
+            if not logs_p:
+                cli_logs = getattr(self.page, "_cli_logs", [])
+                if cli_logs:
+                    logs_p = "\n".join(cli_logs)
+
             if logs_p:
                 AllureHelper.attach_text("Complete Execution & Step Logs", logs_p)
         except Exception as e:

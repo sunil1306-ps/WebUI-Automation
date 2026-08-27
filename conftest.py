@@ -209,7 +209,12 @@ def pytest_runtest_makereport(item, call):
             # Attach Test Execution Logs (TeeLogger stdout + capstdout + page logs)
             logs_list = []
             
-            tee_logs = getattr(item, "_captured_terminal_logs", "")
+            tee_logs = ""
+            if isinstance(sys.stdout, TeeLogger):
+                tee_logs = sys.stdout.get_logs()
+            elif hasattr(item, "_captured_terminal_logs"):
+                tee_logs = getattr(item, "_captured_terminal_logs", "")
+
             if tee_logs and tee_logs.strip():
                 logs_list.append(tee_logs.strip())
 

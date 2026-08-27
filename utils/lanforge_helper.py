@@ -16,35 +16,37 @@ class LanforgeHelper:
         if not endpoint.startswith("/"):
             endpoint = "/" + endpoint
 
-        # Prioritize LANforge Manager IP (192.168.10.68) first, then Config.LANFORGE_IP and local host fallbacks
-        lf_ip = getattr(Config, "LANFORGE_IP", "192.168.10.68") or "192.168.10.68"
-        targets = [lf_ip, "192.168.10.68", "localhost", "127.0.0.1"]
-        
-        # Deduplicate while preserving order
-        unique_targets = []
-        for t in targets:
-            if t not in unique_targets:
-                unique_targets.append(t)
-        
-        for target in unique_targets:
+        # Priority 1: 192.168.10.68 (LANforge Manager)
+        # Priority 2: Config.LANFORGE_IP
+        # Priority 3: Localhost / loopback
+        targets = ["192.168.10.68"]
+        if hasattr(Config, "LANFORGE_IP") and Config.LANFORGE_IP and Config.LANFORGE_IP not in targets:
+            targets.append(Config.LANFORGE_IP)
+        for t in ["localhost", "127.0.0.1"]:
+            if t not in targets:
+                targets.append(t)
+
+        for target in targets:
             url = f"http://{target}:8080{endpoint}"
             try:
                 req = urllib.request.Request(url, headers={'Accept': 'application/json'})
                 with urllib.request.urlopen(req, timeout=5) as response:
                     body = response.read().decode('utf-8')
-                    return json.loads(body)
+                    res_json = json.loads(body)
+                    if isinstance(res_json, dict) and res_json.get("status") == "NOT_FOUND":
+                        continue
+                    return res_json
             except urllib.error.HTTPError as e:
-                # LANforge REST API returns response payload on non-200 HTTP codes
                 try:
                     body = e.read().decode('utf-8')
                     data = json.loads(body)
-                    if data and isinstance(data, dict) and data.get("status") != "NOT_FOUND":
+                    if isinstance(data, dict) and data.get("status") != "NOT_FOUND":
                         return data
                 except Exception:
                     pass
+                continue
             except Exception:
-                # Catch connection refused, timeouts, or DNS errors and try next target
-                pass
+                continue
         
         print(f"[WARNING] HTTP GET query failed for {endpoint}")
         return {}

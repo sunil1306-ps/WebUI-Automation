@@ -20,7 +20,7 @@ class Config:
 
     # 2. LANforge
     lf_cfg = _yaml_data.get("lanforge", {})
-    LANFORGE_IP: str = lf_cfg.get("ip", "192.168.10.88")
+    LANFORGE_IP: str = lf_cfg.get("ip", "192.168.10.68")
     LANFORGE_PORT: str = str(lf_cfg.get("port", "4001"))
     REALM: int = int(lf_cfg.get("realm", 25))
 

@@ -57,27 +57,39 @@ class LanforgeHelper:
             return {
                 "name": name,
                 "state": info.get("state", ""),
-                "pkt_rx_a": int(info.get("pkt rx a", 0)),
-                "pkt_rx_b": int(info.get("pkt rx b", 0)),
-                "bps_rx_a": int(info.get("bps rx a", 0)),
-                "bps_rx_b": int(info.get("bps rx b", 0)),
+                "pkt_rx_a": int(info.get("pkt rx a", info.get("pkt_rx_a", 0))),
+                "pkt_rx_b": int(info.get("pkt rx b", info.get("pkt_rx_b", 0))),
+                "bps_rx_a": int(info.get("bps rx a", info.get("bps_rx_a", 0))),
+                "bps_rx_b": int(info.get("bps rx b", info.get("bps_rx_b", 0))),
                 "type": info.get("type", "L3")
             }
 
-        interfaces = data.get("interfaces", [])
-        if interfaces:
-            for item in interfaces:
-                for cx_name, info in item.items():
-                    res = parse_item(cx_name, info)
-                    if res:
-                        cx_list.append(res)
-        else:
-            # Parse directly from root dictionary
+        # LANforge JSON can store array of items under 'cx' or 'interfaces' or 'cross-connect'
+        items = data.get("cx", []) or data.get("interfaces", []) or data.get("cross-connect", [])
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict):
+                    for cx_name, info in item.items():
+                        res = parse_item(cx_name, info)
+                        if res:
+                            cx_list.append(res)
+
+        if not cx_list and isinstance(data, dict):
+            # Fallback: parse directly from root dictionary or nested lists
             for key, val in data.items():
-                if key not in ["handler", "uri", "status", "VersionInfo", "text_records_last_updated_ms", "warnings"] and isinstance(val, dict):
+                if key in ["handler", "uri", "status", "VersionInfo", "text_records_last_updated_ms", "warnings"]:
+                    continue
+                if isinstance(val, dict):
                     res = parse_item(key, val)
                     if res:
                         cx_list.append(res)
+                elif isinstance(val, list):
+                    for item in val:
+                        if isinstance(item, dict):
+                            for cx_name, info in item.items():
+                                res = parse_item(cx_name, info)
+                                if res:
+                                    cx_list.append(res)
         return cx_list
 
     @classmethod
@@ -88,7 +100,7 @@ class LanforgeHelper:
         if not data:
             return []
             
-        endpoints = data.get("endpoint", [])
+        endpoints = data.get("endpoint", []) or data.get("interfaces", [])
         if isinstance(endpoints, list):
             for item in endpoints:
                 if isinstance(item, dict):
@@ -96,11 +108,21 @@ class LanforgeHelper:
                         if isinstance(info, dict):
                             endp_list.append({
                                 "name": name,
-                                "rx_bytes": int(info.get("rx bytes", 0)),
-                                "tx_bytes": int(info.get("tx bytes", 0)),
-                                "rx_pkts": int(info.get("rx pdus", 0)),
-                                "tx_pkts": int(info.get("tx pdus", 0))
+                                "rx_bytes": int(info.get("rx bytes", info.get("rx_bytes", 0))),
+                                "tx_bytes": int(info.get("tx bytes", info.get("tx_bytes", 0))),
+                                "rx_pkts": int(info.get("rx pdus", info.get("rx_pdus", 0))),
+                                "tx_pkts": int(info.get("tx pdus", info.get("tx_pdus", 0)))
                             })
+        elif isinstance(data, dict):
+            for key, val in data.items():
+                if key not in ["handler", "uri", "status", "VersionInfo", "text_records_last_updated_ms", "warnings"] and isinstance(val, dict):
+                    endp_list.append({
+                        "name": key,
+                        "rx_bytes": int(val.get("rx bytes", val.get("rx_bytes", 0))),
+                        "tx_bytes": int(val.get("tx bytes", val.get("tx_bytes", 0))),
+                        "rx_pkts": int(val.get("rx pdus", val.get("rx_pdus", 0))),
+                        "tx_pkts": int(val.get("tx pdus", val.get("tx_pdus", 0)))
+                    })
         return endp_list
 
     @classmethod
@@ -123,13 +145,14 @@ class LanforgeHelper:
                 }
             return None
 
-        interfaces = data.get("interfaces", [])
-        if interfaces:
-            for item in interfaces:
-                for cx_name, info in item.items():
-                    res = parse_item(cx_name, info)
-                    if res:
-                        cx_list.append(res)
+        items = data.get("cx", []) or data.get("interfaces", [])
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict):
+                    for cx_name, info in item.items():
+                        res = parse_item(cx_name, info)
+                        if res:
+                            cx_list.append(res)
         else:
             for key, val in data.items():
                 if key not in ["handler", "uri", "status", "VersionInfo", "text_records_last_updated_ms", "warnings"] and isinstance(val, dict):
@@ -157,13 +180,14 @@ class LanforgeHelper:
                 "type": "L4"
             }
 
-        interfaces = data.get("interfaces", [])
-        if interfaces:
-            for item in interfaces:
-                for cx_name, info in item.items():
-                    res = parse_item(cx_name, info)
-                    if res:
-                        cx_list.append(res)
+        items = data.get("layer4", []) or data.get("cx", []) or data.get("interfaces", [])
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict):
+                    for cx_name, info in item.items():
+                        res = parse_item(cx_name, info)
+                        if res:
+                            cx_list.append(res)
         else:
             for key, val in data.items():
                 if key not in ["handler", "uri", "status", "VersionInfo", "text_records_last_updated_ms", "warnings"] and isinstance(val, dict):
@@ -189,13 +213,14 @@ class LanforgeHelper:
                 "type": "VoIP"
             }
 
-        interfaces = data.get("interfaces", [])
-        if interfaces:
-            for item in interfaces:
-                for cx_name, info in item.items():
-                    res = parse_item(cx_name, info)
-                    if res:
-                        cx_list.append(res)
+        items = data.get("voip", []) or data.get("cx", []) or data.get("interfaces", [])
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict):
+                    for cx_name, info in item.items():
+                        res = parse_item(cx_name, info)
+                        if res:
+                            cx_list.append(res)
         else:
             for key, val in data.items():
                 if key not in ["handler", "uri", "status", "VersionInfo", "text_records_last_updated_ms", "warnings"] and isinstance(val, dict):
@@ -214,6 +239,8 @@ class LanforgeHelper:
         current_cxs = cls.get_layer3_cross_connects()
         
         candidates = [cx for cx in current_cxs if cx["name"] not in prev_names]
+        print(f"[BACKEND] Query returned {len(current_cxs)} total L3 cross-connects, {len(candidates)} new candidates.")
+        
         match_suffix = f"_{traffic_type.lower()}_{direction.lower()}"
         
         matching = [
@@ -221,10 +248,23 @@ class LanforgeHelper:
             if match_suffix in cx["name"].lower() or "qos" in cx["name"].lower() or any(tos in cx["name"].upper() for tos in ["VO", "VI", "BE", "BK"])
         ]
         
-        # If no suffix matches, but there are new candidates, return them as fallback
-        if not matching and candidates:
+        if matching:
+            return matching
+            
+        if candidates:
+            print(f"[BACKEND] Returning all {len(candidates)} candidate cross-connects as fallback.")
             return candidates
-        return matching
+
+        # Fallback if names were reused (candidates empty)
+        matching_current = [
+            cx for cx in current_cxs
+            if match_suffix in cx["name"].lower() or "qos" in cx["name"].lower() or any(tos in cx["name"].upper() for tos in ["VO", "VI", "BE", "BK"])
+        ]
+        if matching_current:
+            print(f"[BACKEND] Reused names detected. Matched {len(matching_current)} cross-connects from current_cxs.")
+            return matching_current
+
+        return current_cxs
 
     @classmethod
     def monitor_cxs_active(cls, test_cxs: list, timeout_sec: int = 15) -> bool:

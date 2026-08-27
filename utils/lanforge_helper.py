@@ -16,10 +16,17 @@ class LanforgeHelper:
         if not endpoint.startswith("/"):
             endpoint = "/" + endpoint
 
-        # Try localhost first, then fallback to Config.LANFORGE_IP
-        targets = ["localhost", Config.LANFORGE_IP]
+        # Prioritize LANforge Manager IP (192.168.10.68) first, then Config.LANFORGE_IP and local host fallbacks
+        lf_ip = getattr(Config, "LANFORGE_IP", "192.168.10.68") or "192.168.10.68"
+        targets = [lf_ip, "192.168.10.68", "localhost", "127.0.0.1"]
         
-        for target in targets:
+        # Deduplicate while preserving order
+        unique_targets = []
+        for t in targets:
+            if t not in unique_targets:
+                unique_targets.append(t)
+        
+        for target in unique_targets:
             url = f"http://{target}:8080{endpoint}"
             try:
                 req = urllib.request.Request(url, headers={'Accept': 'application/json'})
@@ -27,11 +34,11 @@ class LanforgeHelper:
                     body = response.read().decode('utf-8')
                     return json.loads(body)
             except urllib.error.HTTPError as e:
-                # LANforge REST API returns response payload (like status NOT_FOUND) on non-200 HTTP codes (like 404/400)
+                # LANforge REST API returns response payload on non-200 HTTP codes
                 try:
                     body = e.read().decode('utf-8')
                     data = json.loads(body)
-                    if data:
+                    if data and isinstance(data, dict) and data.get("status") != "NOT_FOUND":
                         return data
                 except Exception:
                     pass
@@ -39,23 +46,23 @@ class LanforgeHelper:
                 # Catch connection refused, timeouts, or DNS errors and try next target
                 pass
         
-        print(f"[WARNING] Local HTTP GET query failed for {endpoint}")
+        print(f"[WARNING] HTTP GET query failed for {endpoint}")
         return {}
 
     @classmethod
     def get_layer3_cross_connects(cls) -> list:
         """Get list of all Layer-3 cross-connects currently present on the system."""
-        # Query with fields to retrieve operational stats
-        data = cls.query_endpoint("/cx/?fields=name,state,type,pkt+rx+a,pkt+rx+b,bps+rx+a,bps+rx+b")
+        # Query /cx/ directly without fields parameter to prevent HTTP 404 NOT_FOUND response
+        data = cls.query_endpoint("/cx/")
         cx_list = []
-        if not data:
+        if not data or not isinstance(data, dict):
             return []
 
         def parse_item(name, info):
             if not isinstance(info, dict):
                 return None
             return {
-                "name": name,
+                "name": info.get("name", name),
                 "state": info.get("state", ""),
                 "pkt_rx_a": int(info.get("pkt rx a", info.get("pkt_rx_a", 0))),
                 "pkt_rx_b": int(info.get("pkt rx b", info.get("pkt_rx_b", 0))),

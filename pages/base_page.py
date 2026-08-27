@@ -92,22 +92,15 @@ class BasePage:
         If a tab is not currently running (i.e. has a checkmark icon or is not actively spinning),
         closes and removes it by clicking its close icon (`i.close_tab_button`).
         """
-        self.log("[INFO] Scanning for leftover non-running test instance tabs to clean up...")
-        
-        # Setup dialog listener to auto-accept tab deletion confirm alert
-        handler = lambda dialog: dialog.accept()
-        self.page.on("dialog", handler)
-
         try:
-            # Locate all tab buttons with data-div attribute
             tabs = self.page.locator("button.tabsbutton[data-div]")
             count = tabs.count()
             if count == 0:
-                self.log("[INFO] No open test instance tabs found.")
                 return
 
-            closed_count = 0
-            # Iterate backwards so index shifting doesn't break loop
+            handler = lambda dialog: dialog.accept()
+            self.page.on("dialog", handler)
+
             for i in range(count - 1, -1, -1):
                 tab = tabs.nth(i)
                 try:
@@ -118,37 +111,18 @@ class BasePage:
                     if not instance_name:
                         continue
 
-                    # Check if tab is currently running
                     is_running = False
                     spinner = tab.locator("i.fa-spinner, i.spinner-border, i.fa-spin")
                     if spinner.count() > 0 and spinner.first.is_visible():
                         is_running = True
 
-                    # If not running, close it
                     if not is_running:
                         close_btn = tab.locator("i.close_tab_button")
                         if close_btn.count() > 0:
-                            self.log(f"[INFO] Closing leftover non-running tab: '{instance_name}'...")
+                            print(f"[INFO] Closing leftover non-running tab: '{instance_name}'...")
                             close_btn.first.click(force=True)
-                            closed_count += 1
-                            self.page.wait_for_timeout(500)
-                except Exception as e:
-                    self.log(f"[WARNING] Could not close tab index {i}: {e}")
-
-            if closed_count > 0:
-                self.log(f"[PASS] Successfully cleaned up {closed_count} leftover non-running test tab(s). Re-opening testing page...")
-                self.page.wait_for_timeout(1000)
-                try:
-                    test_tab_btn = self.page.locator("#dashboard_test")
-                    if test_tab_btn.count() > 0:
-                        test_tab_btn.first.click(force=True)
-                        self.page.wait_for_timeout(1500)
-                except Exception as e:
-                    self.log(f"[WARNING] Could not re-click testing page tab: {e}")
-            else:
-                self.log("[INFO] All open tabs are active or clean.")
-        finally:
-            try:
-                self.page.remove_listener("dialog", handler)
-            except Exception:
-                pass
+                            self.page.wait_for_timeout(300)
+                except Exception:
+                    pass
+        except Exception:
+            pass

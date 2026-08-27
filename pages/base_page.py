@@ -136,8 +136,15 @@ class BasePage:
                     self.log(f"[WARNING] Could not close tab index {i}: {e}")
 
             if closed_count > 0:
-                self.log(f"[PASS] Successfully cleaned up {closed_count} leftover non-running test tab(s). Waiting for WebUI DOM to settle...")
-                self.page.wait_for_timeout(1500)
+                self.log(f"[PASS] Successfully cleaned up {closed_count} leftover non-running test tab(s). Re-opening testing page...")
+                self.page.wait_for_timeout(1000)
+                try:
+                    test_tab_btn = self.page.locator("#dashboard_test")
+                    if test_tab_btn.count() > 0:
+                        test_tab_btn.first.click(force=True)
+                        self.page.wait_for_timeout(1500)
+                except Exception as e:
+                    self.log(f"[WARNING] Could not re-click testing page tab: {e}")
             else:
                 self.log("[INFO] All open tabs are active or clean.")
         finally:

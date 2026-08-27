@@ -451,7 +451,7 @@ class QosPage(BasePage):
         else:
             print(f"[WARNING] Generate/View Report button not found for instance '{instance_name}'.")
 
-    def close_test_tab(self, instance_name: str):
+    def close_test_tab(self, instance_name: str, silent: bool = False):
         """Close the test instance tab by clicking its close icon and accepting the deletion alert dialog."""
         handler = lambda dialog: dialog.accept()
         self.page.on("dialog", handler)
@@ -460,10 +460,29 @@ class QosPage(BasePage):
             tab_button = self.page.locator(f'button[data-div="{instance_name}"]')
             if tab_button.count() > 0:
                 close_icon = tab_button.locator("i.close_tab_button")
-                if close_icon.count() > 0 and close_icon.first.is_visible():
+                if close_icon.count() > 0:
+                    try:
+                        close_icon.first.wait_for(state="attached", timeout=5000)
+                    except Exception:
+                        pass
+                    
                     close_icon.first.click(force=True)
-                    self.page.wait_for_timeout(1000)
-                    print(f"[INFO] Accepted deletion alert dialog & closed test tab for instance '{instance_name}'.")
+                    
+                    # Wait for tab to disappear
+                    try:
+                        tab_button.wait_for(state="hidden", timeout=5000)
+                        if not silent:
+                            print(f"[INFO] Closed test tab for instance '{instance_name}'.")
+                    except Exception:
+                        # Retry once on slow page loads
+                        try:
+                            close_icon.first.click(force=True)
+                            tab_button.wait_for(state="hidden", timeout=5000)
+                            if not silent:
+                                print(f"[INFO] Closed test tab for instance '{instance_name}' on retry.")
+                        except Exception as ex:
+                            if not silent:
+                                print(f"[WARNING] Tab button did not disappear after retry: {ex}")
         finally:
             try:
                 self.page.remove_listener("dialog", handler)
@@ -482,7 +501,7 @@ class QosPage(BasePage):
         auto_close_tab: bool = True,
         request=None,
     ) -> str:
-        """Full end-to-end QoS test execution flow."""
+        """Full end-to-end QoS test execution flow with L3 cross-connect verification."""
         self.open_testing_page()
 
         # If a test is running, wait for it to complete
@@ -504,6 +523,7 @@ class QosPage(BasePage):
         clean_os = os_type.strip().replace(" ", "_")
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         instance_name = f"QoS_{traffic_type.upper()}_{direction.upper()}_{clean_os}_{timestamp}"
+        self.page._current_instance_name = instance_name
 
         # Configure & Run
         self.configure_qos(
@@ -516,33 +536,88 @@ class QosPage(BasePage):
             tos_list=tos_list,
         )
 
+        # Retrieve initial cross-connect baseline and endpoint baseline before starting the test
+        from utils.lanforge_helper import LanforgeHelper
+        prev_cxs = []
+        prev_endps = []
+        try:
+            prev_cxs = LanforgeHelper.get_layer3_cross_connects()
+            prev_endps = LanforgeHelper.get_endpoint_stats()
+        except Exception as e:
+            print(f"[WARNING] Failed getting initial baselines: {e}")
+
         self.run_test()
 
-        # 1. Wait until spinner turns to check icon
-        wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
+        # Wait for "Stop Test" button to become visible, indicating the test has started
+        print("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
+        try:
+            stop_btn = self.page.locator("button:has-text('Stop Test'):visible")
+            stop_btn.first.wait_for(state="visible", timeout=300000)
+            print("[INFO] 'Stop Test' button is visible. Test has successfully started.")
+        except Exception as e:
+            print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
 
-        # 2. Validate charts/graphs
-        self.validate_charts(instance_name)
+        # Identify newly created cross-connects for this test instance (4 per device for VO, VI, BE, BK)
+        test_cxs = []
+        try:
+            test_cxs = LanforgeHelper.identify_test_cxs(prev_cxs, traffic_type, direction)
+            print(f"[BACKEND] Identified test cross-connects ({len(test_cxs)} total): {[cx['name'] for cx in test_cxs]}")
+        except Exception as e:
+            print(f"[WARNING] Failed to identify test cross-connects: {e}")
 
-        # 3. Validate logs & attach to page
-        self.validate_logs(instance_name)
+        # 1. Wait until 20 seconds before test completion to perform cross-connect verification
+        try:
+            dur_val = int(duration)
+        except ValueError:
+            try:
+                dur_val = int(float(duration))
+            except ValueError:
+                dur_val = 1
 
-        # 4. Generate & Verify Report
-        self.generate_and_verify_report(instance_name)
+        wait_before_check = max(10, (dur_val * 60) - 20)
+        print(f"[INFO] Waiting {wait_before_check}s before performing QoS backend transmission verification (20 seconds before test completes)...")
+        self.page.wait_for_timeout(wait_before_check * 1000)
 
-        # 5. Copy & Preserve results directory before tab deletion
-        self.copy_and_preserve_results(instance_name)
+        # 2. Verify transmission across all 4 ToS cross-connects
+        backend_ok = False
+        try:
+            backend_ok, summary = LanforgeHelper.verify_sequential_transmission_at_end(test_cxs, prev_endps)
+        except Exception as e:
+            print(f"[WARNING] Exception during QoS cross-connect transmission verification: {e}")
 
-        # Attach PDF report path and test logs to request.node (pytest test item)
-        if request and hasattr(request, "node"):
-            if hasattr(self.page, "_pdf_report_path"):
-                setattr(request.node, "_pdf_report_path", getattr(self.page, "_pdf_report_path"))
-            if hasattr(self.page, "_test_logs"):
-                setattr(request.node, "_test_logs", getattr(self.page, "_test_logs"))
+        try:
+            # 3. Wait until spinner turns to check icon for final completion
+            print("[INFO] Waiting for final test completion icon in UI...")
+            self.wait_for_test_completion(instance_name, timeout_sec=180)
 
-        # 6. Close test tab
-        if auto_close_tab:
-            self.close_test_tab(instance_name)
+            # 4. Validate charts/graphs
+            self.page.wait_for_timeout(500)
+            self.validate_charts(instance_name)
+
+            # 5. Validate logs & attach to page
+            self.page.wait_for_timeout(500)
+            self.validate_logs(instance_name)
+
+            # 6. Generate & Verify Report
+            self.page.wait_for_timeout(500)
+            self.generate_and_verify_report(instance_name)
+
+            # 7. Copy & Preserve results directory before tab deletion
+            self.page.wait_for_timeout(500)
+            self.copy_and_preserve_results(instance_name)
+
+            # Attach PDF report path and test logs to request.node (pytest test item)
+            if request and hasattr(request, "node"):
+                if hasattr(self.page, "_pdf_report_path"):
+                    setattr(request.node, "_pdf_report_path", getattr(self.page, "_pdf_report_path"))
+                if hasattr(self.page, "_test_logs"):
+                    setattr(request.node, "_test_logs", getattr(self.page, "_test_logs"))
+
+            # Assert backend transmission verification succeeded across all 4 ToS cross-connects
+            assert backend_ok, f"QoS backend transmission verification failed for instance '{instance_name}'."
+        finally:
+            if auto_close_tab:
+                self.page.wait_for_timeout(500)
+                self.close_test_tab(instance_name)
 
         return instance_name

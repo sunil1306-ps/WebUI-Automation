@@ -218,7 +218,7 @@ class LanforgeHelper:
         
         matching = [
             cx for cx in candidates
-            if match_suffix in cx["name"].lower()
+            if match_suffix in cx["name"].lower() or "qos" in cx["name"].lower() or any(tos in cx["name"].upper() for tos in ["VO", "VI", "BE", "BK"])
         ]
         
         # If no suffix matches, but there are new candidates, return them as fallback

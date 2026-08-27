@@ -430,6 +430,16 @@ class PingPage(BasePage):
         request=None,
     ) -> str:
         """Full end-to-end Ping test execution flow."""
+        # 1. Retrieve initial Generic cross-connect baseline
+        from utils.lanforge_helper import LanforgeHelper
+        prev_cxs = []
+        prev_endps = []
+        try:
+            prev_cxs = LanforgeHelper.get_generic_cross_connects()
+            prev_endps = LanforgeHelper.get_endpoint_stats()
+        except Exception as e:
+            print(f"[WARNING] Failed getting initial Generic baselines: {e}")
+
         self.open_testing_page()
 
         # If a test is running, wait for it to complete
@@ -464,7 +474,20 @@ class PingPage(BasePage):
 
         self.run_test()
 
-        # 1. Wait until spinner turns to check icon
+        # Continuous Generic (Ping) backend cross-connect discovery & transmission monitoring
+        backend_ok = False
+        try:
+            backend_ok, summary = LanforgeHelper.monitor_and_verify_generic_transmission(
+                prev_cxs=prev_cxs,
+                prev_endps=prev_endps,
+                test_duration_min=duration,
+                page=self.page,
+                instance_name=instance_name,
+            )
+        except Exception as e:
+            print(f"[WARNING] Exception during Generic continuous cross-connect monitoring: {e}")
+
+        # 2. Wait until spinner turns to check icon
         wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 

@@ -320,14 +320,12 @@ class MixedTrafficPage(BasePage):
         if self.page.locator(self.PING_TARGET_INPUT).is_visible():
             self.page.locator(self.PING_TARGET_INPUT).fill(str(target))
             self.page.locator(self.PING_INTERVAL_INPUT).fill(str(interval))
-            self.page.locator(self.PING_DURATION_INPUT).fill(str(duration))
+            if self.page.locator(self.PING_DURATION_INPUT).is_visible():
+                self.page.locator(self.PING_DURATION_INPUT).fill(str(duration))
             print(f"[INFO] Ping Sub-test Configured: Target={target}, Interval={interval}s, Duration={duration}m")
 
     def configure_qos_subtest(self, tos_list=None, traffic_type: str = "tcp", direction: str = "dl", rate: int = 10, duration: int = 1):
         """Configure parameters in the QoS sub-form if enabled."""
-        if not self.page.locator(self.QOS_DURATION_INPUT).is_visible():
-            return
-
         # 1. TOS Checkboxes
         tos_list = tos_list or ["VO", "VI", "BE", "BK"]
         qos_tos_map = {
@@ -339,7 +337,7 @@ class MixedTrafficPage(BasePage):
         for tos_key, selector in qos_tos_map.items():
             checkbox = self.page.locator(selector)
             should_check = tos_key.upper() in [t.upper() for t in tos_list]
-            if checkbox.count() > 0:
+            if checkbox.count() > 0 and checkbox.is_visible():
                 is_checked = checkbox.is_checked()
                 if should_check and not is_checked:
                     checkbox.check(force=True)
@@ -347,62 +345,58 @@ class MixedTrafficPage(BasePage):
                     checkbox.uncheck(force=True)
 
         # 2. Traffic Type
-        type_val = self.TRAFFIC_TYPE_MAP.get(traffic_type.lower(), "lf_tcp")
-        self.page.locator(self.QOS_TRAFFIC_TYPE_SELECT).select_option(type_val)
-        self.page.evaluate(
-            f"(val) => {{ const el = document.querySelector('#mt_traffic_type_d'); if (el) {{ el.value = val; el.dispatchEvent(new Event('change')); }} }}",
-            type_val,
-        )
+        if self.page.locator(self.QOS_TRAFFIC_TYPE_SELECT).is_visible():
+            type_val = self.TRAFFIC_TYPE_MAP.get(traffic_type.lower(), "lf_tcp")
+            self.page.locator(self.QOS_TRAFFIC_TYPE_SELECT).select_option(type_val)
+            self.page.evaluate(
+                f"(val) => {{ const el = document.querySelector('#mt_traffic_type_d'); if (el) {{ el.value = val; el.dispatchEvent(new Event('change')); }} }}",
+                type_val,
+            )
 
         # 3. Traffic Direction
-        dir_val = self.DIRECTION_MAP.get(direction.lower(), "mt_download")
-        self.page.locator(self.QOS_TRAFFIC_DIRECTION_SELECT).select_option(dir_val)
-        self.page.evaluate(
-            f"(val) => {{ const el = document.querySelector('#mt_traffic_direction_d'); if (el) {{ el.value = val; select_rate(el); el.dispatchEvent(new Event('change')); }} }}",
-            dir_val,
-        )
+        if self.page.locator(self.QOS_TRAFFIC_DIRECTION_SELECT).is_visible():
+            dir_val = self.DIRECTION_MAP.get(direction.lower(), "mt_download")
+            self.page.locator(self.QOS_TRAFFIC_DIRECTION_SELECT).select_option(dir_val)
+            self.page.evaluate(
+                f"(val) => {{ const el = document.querySelector('#mt_traffic_direction_d'); if (el) {{ el.value = val; select_rate(el); el.dispatchEvent(new Event('change')); }} }}",
+                dir_val,
+            )
 
         # 4. QOS Rate
         rate_str = str(rate)
-        if dir_val == "mt_download":
+        dir_clean = direction.lower()
+        if dir_clean in ["dl", "download", "bi", "bidirectional"]:
             dl_field = self.page.locator(self.QOS_DOWNLOAD_RATE_INPUT)
-            if dl_field.count() > 0:
+            if dl_field.count() > 0 and dl_field.is_visible():
                 dl_field.fill(rate_str)
-        elif dir_val == "mt_upload":
+        if dir_clean in ["ul", "upload", "bi", "bidirectional"]:
             ul_field = self.page.locator(self.QOS_UPLOAD_RATE_INPUT)
-            if ul_field.count() > 0:
-                ul_field.fill(rate_str)
-        elif dir_val == "mt_bidirectional":
-            dl_field = self.page.locator(self.QOS_DOWNLOAD_RATE_INPUT)
-            ul_field = self.page.locator(self.QOS_UPLOAD_RATE_INPUT)
-            if dl_field.count() > 0:
-                dl_field.fill(rate_str)
-            if ul_field.count() > 0:
+            if ul_field.count() > 0 and ul_field.is_visible():
                 ul_field.fill(rate_str)
 
-        # 5. QOS Duration
-        self.page.locator(self.QOS_DURATION_INPUT).fill(str(duration))
+        # 5. QOS Duration (only filled in Series mode where visible)
+        if self.page.locator(self.QOS_DURATION_INPUT).is_visible():
+            self.page.locator(self.QOS_DURATION_INPUT).fill(str(duration))
         print(f"[INFO] QoS Sub-test Configured: TOS={tos_list}, Type={traffic_type.upper()}, Direction={direction.upper()}, Rate={rate}Mbps, Duration={duration}m")
 
     def configure_ftp_subtest(self, file_size: int = 100, duration: int = 1):
         """Configure parameters in the FTP sub-form if enabled."""
-        if self.page.locator(self.FTP_DURATION_INPUT).is_visible():
+        if self.page.locator(self.FTP_SIZE_INPUT).is_visible():
             self.page.locator(self.FTP_SIZE_INPUT).fill(str(file_size))
-            self.page.locator(self.FTP_DURATION_INPUT).fill(str(duration))
+            if self.page.locator(self.FTP_DURATION_INPUT).is_visible():
+                self.page.locator(self.FTP_DURATION_INPUT).fill(str(duration))
             print(f"[INFO] FTP Sub-test Configured: Size={file_size}MB, Duration={duration}m")
 
     def configure_http_subtest(self, file_size: int = 50, duration: int = 1):
         """Configure parameters in the HTTP sub-form if enabled."""
-        if self.page.locator(self.HTTP_DURATION_INPUT).is_visible():
+        if self.page.locator(self.HTTP_SIZE_INPUT).is_visible():
             self.page.locator(self.HTTP_SIZE_INPUT).fill(str(file_size))
-            self.page.locator(self.HTTP_DURATION_INPUT).fill(str(duration))
+            if self.page.locator(self.HTTP_DURATION_INPUT).is_visible():
+                self.page.locator(self.HTTP_DURATION_INPUT).fill(str(duration))
             print(f"[INFO] HTTP Sub-test Configured: Size={file_size}MB, Duration={duration}m")
 
     def configure_multicast_subtest(self, tos: str = "VI", rate: int = 10, duration: int = 1):
         """Configure parameters in the Multicast sub-form if enabled."""
-        if not self.page.locator(self.MC_DURATION_INPUT).is_visible():
-            return
-
         # TOS Selection
         mc_tos_map = {
             "VO": self.MC_TOS_VO,
@@ -413,15 +407,17 @@ class MixedTrafficPage(BasePage):
         target_tos = tos.upper()
         if target_tos in mc_tos_map:
             radio = self.page.locator(mc_tos_map[target_tos])
-            if radio.count() > 0:
+            if radio.count() > 0 and radio.is_visible():
                 radio.check(force=True)
-            self.page.evaluate(f"() => {{ const r = document.querySelector('{mc_tos_map[target_tos]}'); if (r) {{ r.checked = true; r.dispatchEvent(new Event('change')); }} }}")
+                self.page.evaluate(f"() => {{ const r = document.querySelector('{mc_tos_map[target_tos]}'); if (r) {{ r.checked = true; r.dispatchEvent(new Event('change')); }} }}")
 
         # Rate
-        self.page.locator(self.MC_RATE_INPUT).fill(str(rate))
+        if self.page.locator(self.MC_RATE_INPUT).is_visible():
+            self.page.locator(self.MC_RATE_INPUT).fill(str(rate))
 
-        # Duration
-        self.page.locator(self.MC_DURATION_INPUT).fill(str(duration))
+        # Duration (only filled in Series mode where visible)
+        if self.page.locator(self.MC_DURATION_INPUT).is_visible():
+            self.page.locator(self.MC_DURATION_INPUT).fill(str(duration))
         print(f"[INFO] Multicast Sub-test Configured: TOS={target_tos}, Rate={rate}Mbps, Duration={duration}m")
 
     # ── Execution ─────────────────────────────────────────────────────────────
@@ -590,6 +586,20 @@ class MixedTrafficPage(BasePage):
         request=None,
     ) -> str:
         """Full end-to-end Mixed Traffic test execution flow."""
+        # 1. Retrieve initial cross-connect baselines across Layer 3, Layer 4-7, and Generic tabs
+        from utils.lanforge_helper import LanforgeHelper
+        prev_l3 = []
+        prev_l4 = []
+        prev_gen = []
+        prev_endps = []
+        try:
+            prev_l3 = LanforgeHelper.get_layer3_cross_connects()
+            prev_l4 = LanforgeHelper.get_layer4_endpoints()
+            prev_gen = LanforgeHelper.get_generic_cross_connects()
+            prev_endps = LanforgeHelper.get_endpoint_stats()
+        except Exception as e:
+            print(f"[WARNING] Failed getting initial Mixed Traffic baselines: {e}")
+
         self.open_testing_page()
 
         # If a test is running, wait for it to complete
@@ -667,10 +677,7 @@ class MixedTrafficPage(BasePage):
         # Run Test
         self.run_test()
 
-        # Wait completion
         # Calculate maximum run duration:
-        # In Series: sum of durations of selected tests + buffer.
-        # In Parallel: parallel_duration + buffer.
         run_duration_min = 0
         if exec_type.lower() == "parallel":
             run_duration_min = parallel_duration
@@ -685,6 +692,25 @@ class MixedTrafficPage(BasePage):
                 run_duration_min += http_params.get("duration", 1)
             if "multicast" in tests_clean and mc_params:
                 run_duration_min += mc_params.get("duration", 1)
+            if run_duration_min == 0:
+                run_duration_min = 1
+
+        # Continuous Mixed Traffic backend cross-connect monitoring across L3, L4-7, and Generic tabs
+        backend_ok = False
+        try:
+            backend_ok, summary = LanforgeHelper.monitor_and_verify_mixed_traffic_transmission(
+                prev_l3=prev_l3,
+                prev_l4=prev_l4,
+                prev_gen=prev_gen,
+                prev_endps=prev_endps,
+                total_duration_min=run_duration_min,
+                tests_list=tests_list,
+                exec_type=exec_type,
+                page=self.page,
+                instance_name=instance_name,
+            )
+        except Exception as e:
+            print(f"[WARNING] Exception during Mixed Traffic continuous cross-connect monitoring: {e}")
 
         wait_timeout = (run_duration_min * 60) + 300  # duration + 5 minutes setup buffer
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)

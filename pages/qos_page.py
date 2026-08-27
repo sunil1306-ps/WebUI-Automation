@@ -557,33 +557,20 @@ class QosPage(BasePage):
         except Exception as e:
             print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
 
-        # Identify newly created cross-connects for this test instance (4 per device for VO, VI, BE, BK)
-        test_cxs = []
-        try:
-            test_cxs = LanforgeHelper.identify_test_cxs(prev_cxs, traffic_type, direction)
-            print(f"[BACKEND] Identified test cross-connects ({len(test_cxs)} total): {[cx['name'] for cx in test_cxs]}")
-        except Exception as e:
-            print(f"[WARNING] Failed to identify test cross-connects: {e}")
-
-        # 1. Wait until 20 seconds before test completion to perform cross-connect verification
-        try:
-            dur_val = int(duration)
-        except ValueError:
-            try:
-                dur_val = int(float(duration))
-            except ValueError:
-                dur_val = 1
-
-        wait_before_check = max(10, (dur_val * 60) - 20)
-        print(f"[INFO] Waiting {wait_before_check}s before performing QoS backend transmission verification (20 seconds before test completes)...")
-        self.page.wait_for_timeout(wait_before_check * 1000)
-
-        # 2. Verify transmission across all 4 ToS cross-connects
+        # Continuous cross-connect discovery & active transmission monitoring throughout the entire test run
         backend_ok = False
         try:
-            backend_ok, summary = LanforgeHelper.verify_sequential_transmission_at_end(test_cxs, prev_endps)
+            backend_ok, summary = LanforgeHelper.monitor_and_verify_qos_transmission(
+                prev_cxs=prev_cxs,
+                prev_endps=prev_endps,
+                test_duration_min=duration,
+                traffic_type=traffic_type,
+                direction=direction,
+                page=self.page,
+                instance_name=instance_name,
+            )
         except Exception as e:
-            print(f"[WARNING] Exception during QoS cross-connect transmission verification: {e}")
+            print(f"[WARNING] Exception during QoS continuous cross-connect monitoring: {e}")
 
         try:
             # 3. Wait until spinner turns to check icon for final completion

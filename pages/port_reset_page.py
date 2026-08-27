@@ -446,8 +446,8 @@ class PortResetPage(BasePage):
         else:
             print(f"[WARNING] Generate/View Report button not found for instance '{instance_name}'.")
 
-    def close_test_tab(self, instance_name: str):
-        """Close the test instance tab."""
+    def close_test_tab(self, instance_name: str, silent: bool = False):
+        """Close the test instance tab by clicking its close icon and accepting the deletion alert dialog."""
         handler = lambda dialog: dialog.accept()
         self.page.on("dialog", handler)
 
@@ -455,10 +455,29 @@ class PortResetPage(BasePage):
             tab_button = self.page.locator(f'button[data-div="{instance_name}"]')
             if tab_button.count() > 0:
                 close_icon = tab_button.locator("i.close_tab_button")
-                if close_icon.count() > 0 and close_icon.first.is_visible():
+                if close_icon.count() > 0:
+                    try:
+                        close_icon.first.wait_for(state="attached", timeout=5000)
+                    except Exception:
+                        pass
+                    
                     close_icon.first.click(force=True)
-                    self.page.wait_for_timeout(1000)
-                    print(f"[INFO] Accepted deletion alert dialog & closed test tab for instance '{instance_name}'.")
+                    
+                    # Wait for tab to disappear
+                    try:
+                        tab_button.wait_for(state="hidden", timeout=5000)
+                        if not silent:
+                            print(f"[INFO] Closed test tab for instance '{instance_name}'.")
+                    except Exception:
+                        # Retry once on slow page loads
+                        try:
+                            close_icon.first.click(force=True)
+                            tab_button.wait_for(state="hidden", timeout=5000)
+                            if not silent:
+                                print(f"[INFO] Closed test tab for instance '{instance_name}' on retry.")
+                        except Exception as ex:
+                            if not silent:
+                                print(f"[WARNING] Tab button did not disappear after retry: {ex}")
         finally:
             try:
                 self.page.remove_listener("dialog", handler)
@@ -479,7 +498,7 @@ class PortResetPage(BasePage):
         auto_close_tab: bool = True,
         request=None,
     ) -> str:
-        """Full end-to-end Port Reset test execution flow."""
+        """Full end-to-end Port Reset test execution flow with L3 cross-connect verification and robust tab clearance."""
         self.open_testing_page()
 
         # If a test is running, wait for it to complete
@@ -501,6 +520,7 @@ class PortResetPage(BasePage):
         clean_os = os_type.strip().replace(" ", "_")
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         instance_name = f"PR_{resets_count}R_{reset_interval}S_{clean_os}_{timestamp}"
+        self.page._current_instance_name = instance_name
 
         # Configure & Run
         self.configure_port_reset(
@@ -515,28 +535,75 @@ class PortResetPage(BasePage):
             upstream_ip=upstream_ip,
         )
 
+        # Retrieve initial cross-connect baseline and endpoint baseline before starting the test
+        from utils.lanforge_helper import LanforgeHelper
+        prev_cxs = []
+        prev_endps = []
+        try:
+            prev_cxs = LanforgeHelper.get_layer3_cross_connects()
+            prev_endps = LanforgeHelper.get_endpoint_stats()
+        except Exception as e:
+            print(f"[WARNING] Failed getting initial baselines: {e}")
+
         self.run_test()
 
-        # Wait completion
-        # Execution duration = reset counts * reset interval + buffer
+        # Wait for "Stop Test" button to become visible, indicating the test has started
+        print("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
+        try:
+            stop_btn = self.page.locator("button:has-text('Stop Test'):visible")
+            stop_btn.first.wait_for(state="visible", timeout=300000)
+            print("[INFO] 'Stop Test' button is visible. Test has successfully started.")
+        except Exception as e:
+            print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
+
+        # Identify newly created cross-connects for this test instance
+        test_cxs = []
+        try:
+            test_cxs = LanforgeHelper.identify_test_cxs(prev_cxs, "tcp", "dl")
+            print(f"[BACKEND] Identified test cross-connects ({len(test_cxs)} total): {[cx['name'] for cx in test_cxs]}")
+        except Exception as e:
+            print(f"[WARNING] Failed to identify test cross-connects: {e}")
+
+        # Perform cross-connect verification 20 seconds before test completion
         run_duration_sec = resets_count * reset_interval
-        wait_timeout = run_duration_sec + 300  # duration + 5 minutes setup buffer
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
+        wait_before_check = max(10, run_duration_sec - 20)
+        print(f"[INFO] Waiting {wait_before_check}s before performing Port Reset backend transmission verification (20 seconds before test completes)...")
+        self.page.wait_for_timeout(wait_before_check * 1000)
 
-        # Validate & Save reports
-        self.validate_charts(instance_name)
-        self.validate_logs(instance_name)
-        self.generate_and_verify_report(instance_name)
-        self.copy_and_preserve_results(instance_name)
+        backend_ok = False
+        try:
+            backend_ok, summary = LanforgeHelper.verify_sequential_transmission_at_end(test_cxs, prev_endps)
+        except Exception as e:
+            print(f"[WARNING] Exception during Port Reset cross-connect transmission verification: {e}")
 
-        if request and hasattr(request, "node"):
-            if hasattr(self.page, "_pdf_report_path"):
-                setattr(request.node, "_pdf_report_path", getattr(self.page, "_pdf_report_path"))
-            if hasattr(self.page, "_test_logs"):
-                setattr(request.node, "_test_logs", getattr(self.page, "_test_logs"))
+        try:
+            # Wait completion (Execution duration = reset counts * reset interval + buffer)
+            wait_timeout = run_duration_sec + 300  # duration + 5 minutes setup buffer
+            self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
-        # Close test tab
-        if auto_close_tab:
-            self.close_test_tab(instance_name)
+            # Validate & Save reports
+            self.validate_charts(instance_name)
+            self.validate_logs(instance_name)
+            self.generate_and_verify_report(instance_name)
+            self.copy_and_preserve_results(instance_name)
+
+            self.page._backend_validation_status = "PASS" if backend_ok else "FAIL"
+
+            if request and hasattr(request, "node"):
+                if hasattr(self.page, "_pdf_report_path"):
+                    setattr(request.node, "_pdf_report_path", getattr(self.page, "_pdf_report_path"))
+                if hasattr(self.page, "_test_logs"):
+                    setattr(request.node, "_test_logs", getattr(self.page, "_test_logs"))
+
+            assert backend_ok, (
+                f"Backend Validation FAILED: Not all participating client devices "
+                f"transmitted properly during Port Reset test. Check console logs for details."
+            )
+        finally:
+            # Close test tab guarantees execution even if assertions fail
+            if auto_close_tab:
+                self.close_test_tab(instance_name)
+                if hasattr(self.page, "_current_instance_name"):
+                    delattr(self.page, "_current_instance_name")
 
         return instance_name

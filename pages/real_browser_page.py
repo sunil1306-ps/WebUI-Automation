@@ -50,12 +50,13 @@ class RealBrowserPage(BasePage):
         print("[INFO] Testing Page Opened.")
 
     def create_new_test_tab(self):
-        """Click the '+' button (#add_further_test) to open a new test instance tab."""
+        """Clean up any leftover non-running tabs, then click '+' to open a new test instance tab."""
+        self.close_all_non_running_tabs()
         plus_btn = self.page.locator(self.ADD_TEST_BUTTON)
         expect(plus_btn).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
         plus_btn.click(force=True)
         self.page.wait_for_timeout(1000)
-        print("[INFO] New Test Instance Tab Opened.")
+        self.log("[INFO] New Test Instance Tab Opened.")
 
     def get_last_test_instance(self):
         """Find the last active test tab instance button."""

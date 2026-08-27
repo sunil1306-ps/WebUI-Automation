@@ -835,15 +835,15 @@ class LanforgeHelper:
 
             running_observed = any(any(s in state.upper() for s in ["RUN", "RUNNING", "STOP"]) for state in states)
             pkts_sent = max(pkts) - min(pkts) if len(pkts) > 1 else max(pkts)
-            traffic_observed = (pkts_sent > 0) or any(b > 0 for b in bps) or running_observed
+            has_actual_traffic = (pkts_sent > 0) or any(b > 0 for b in bps)
 
             if not running_observed:
                 tracker["passed"] = False
                 tracker["reason"] = f"Never transitioned to running state (observed states: {list(states)})"
                 overall_success = False
-            elif not traffic_observed:
+            elif not has_actual_traffic:
                 tracker["passed"] = False
-                tracker["reason"] = f"Running but no traffic transmitted (packets started and ended at {pkts[0]})"
+                tracker["reason"] = f"Cross-connect created but transmitted 0 packets and 0 bps"
                 overall_success = False
             else:
                 tracker["passed"] = True

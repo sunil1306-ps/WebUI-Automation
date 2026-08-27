@@ -65,13 +65,22 @@ class InteropPage(BasePage):
         print("[INFO] Testing Page Opened.")
 
     def create_new_test_tab(self):
-        """Click the '+' button to open a new test instance tab."""
+        """
+        Clean up leftover tabs, then ensure a test instance form is ready.
+        If active tabs remain, click '+' (#add_further_test) to append a new tab.
+        If 0 tabs remain after cleanup, the WebUI primary test form is already active.
+        """
         self.close_all_non_running_tabs()
-        plus_btn = self.page.locator(self.ADD_TEST_BUTTON)
-        expect(plus_btn).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
-        plus_btn.click()
-        self.page.wait_for_timeout(1000)
-        self.log("[INFO] New Test Instance Tab Opened.")
+
+        remaining_tabs = self.page.locator("button.tabsbutton").count()
+        if remaining_tabs > 0:
+            plus_btn = self.page.locator(self.ADD_TEST_BUTTON)
+            expect(plus_btn).to_be_visible(timeout=Config.DEFAULT_TIMEOUT)
+            plus_btn.click()
+            self.page.wait_for_timeout(1000)
+            self.log(f"[INFO] New Test Instance Tab Opened (Total Tabs: {remaining_tabs + 1}).")
+        else:
+            self.log("[INFO] 0 tabs remaining; primary test configuration form is ready.")
 
     def get_last_test_instance(self):
         """Find the last active test tab instance button."""

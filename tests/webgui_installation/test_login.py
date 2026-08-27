@@ -3,14 +3,19 @@ Test Area: WebGUI Login & Authentication
 Tests: WI-03 (Login Verification)
 """
 import pytest
+import allure
 from pages.login_page import LoginPage
 from utils.config import Config
 
 
 @pytest.mark.webgui
+@allure.epic("System Setup & Auth")
+@allure.feature("WebUI Authentication")
 class TestLogin:
 
     @pytest.mark.p0
+    @allure.story("Successful Login & Connection")
+    @allure.severity(allure.severity_level.BLOCKER)
     def test_WI_03_login_successful(self, fresh_page):
         """
         WI-03: Verify logging into the WebUI with valid credentials

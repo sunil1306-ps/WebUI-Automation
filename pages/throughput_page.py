@@ -339,16 +339,21 @@ class ThroughputPage(BasePage):
             full_logs += f"=== CLI EXECUTION LOGS ===\n{cli_text}\n\n"
         if ui_text:
             full_logs += f"=== WEBUI LOG CONTAINER OUTPUT ===\n{ui_text}"
-        elif not cli_text:
+        
+        if not full_logs:
             full_logs = f"[INFO] Test execution completed for instance '{instance_name}'."
 
-        self.page._test_logs = full_logs
+        existing = getattr(self.page, "_test_logs", "")
+        if existing and existing != full_logs:
+            self.page._test_logs = f"{existing}\n\n{full_logs}"
+        else:
+            self.page._test_logs = full_logs
 
         if ui_text:
-            print(f"[PASS] Logs container verified for '{instance_name}'. Output logged successfully.")
+            self.log(f"[PASS] Logs container verified for '{instance_name}'. Output logged successfully.")
             return True
         else:
-            print(f"[INFO] Logs container processed for '{instance_name}'.")
+            self.log(f"[INFO] Logs container processed for '{instance_name}'.")
             return True
 
     def copy_and_preserve_results(self, instance_name: str) -> dict:
@@ -497,6 +502,41 @@ class ThroughputPage(BasePage):
         # Generate unique instance name (removing spaces so WebUI selectors and JS scripts work cleanly)
         clean_os = os_type.strip().replace(" ", "_")
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    def execute_throughput_flow(
+        self,
+        os_type: str = "Android",
+        duration: int = 1,
+        traffic_type: str = "tcp",
+        direction: str = "dl",
+        rate: int = 10,
+        packet_size: int = 1500,
+        load_type: str = "per-client",
+        upstream_ip: str = None,
+        auto_close_tab: bool = True,
+        request=None,
+    ) -> str:
+        """Full end-to-end throughput test execution flow with check mark validation, chart verification, log check, report generation, and results preservation."""
+        self.log(f"[INFO] Starting Throughput test flow: OS={os_type}, Traffic={traffic_type.upper()}, Direction={direction.upper()}, Rate={rate}Mbps, Duration={duration}m")
+        self.open_testing_page()
+
+        # If a test is running, wait for it to complete
+        if self.is_last_test_running():
+            self.wait_for_last_test_completion()
+
+        # Create new test instance tab
+        self.create_new_test_tab()
+
+        # Filter & Select Devices
+        self.filter_devices(os_type)
+        self.select_all_devices()
+
+        # Select Throughput card & clear form
+        self.open_test_card("Throughput")
+        self.clear_form()
+
+        # Generate unique instance name
+        clean_os = os_type.strip().replace(" ", "_")
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         instance_name = f"Throughput_{clean_os}_{traffic_type.upper()}_{direction.upper()}_{timestamp}"
         self.page._current_instance_name = instance_name
 
@@ -518,34 +558,34 @@ class ThroughputPage(BasePage):
         try:
             prev_cxs = LanforgeHelper.get_layer3_cross_connects()
         except Exception as e:
-            print(f"[WARNING] Failed getting initial cross-connects: {e}")
+            self.log(f"[WARNING] Failed getting initial cross-connects: {e}")
 
         self.run_test()
 
         # Wait for "Stop Test" button to become visible, indicating the test has started
-        print("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
+        self.log("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
         try:
             stop_btn = self.page.locator("button:has-text('Stop Test'):visible")
-            # Wait up to 5 minutes (300 seconds) for the test to begin
             stop_btn.first.wait_for(state="visible", timeout=300000)
-            print("[INFO] 'Stop Test' button is visible. Test has successfully started.")
+            self.log("[INFO] 'Stop Test' button is visible. Test has successfully started.")
         except Exception as e:
-            print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
+            self.log(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
 
         # Identify newly created cross-connects for this test instance
         test_cxs = []
         try:
             test_cxs = LanforgeHelper.identify_test_cxs(prev_cxs, traffic_type, direction)
-            print(f"[BACKEND] Identified test cross-connects: {[cx['name'] for cx in test_cxs]}")
+            self.log(f"[BACKEND] Identified test cross-connects: {[cx['name'] for cx in test_cxs]}")
         except Exception as e:
-            print(f"[WARNING] Failed to identify test cross-connects: {e}")
+            self.log(f"[WARNING] Failed to identify test cross-connects: {e}")
 
         # Monitor and verify active transmission of each device's cross-connect during the test run
         backend_ok = False
+        summary = {}
         try:
-            backend_ok, summary = LanforgeHelper.monitor_and_verify_throughput_transmission(test_cxs, duration)
+            backend_ok, summary = LanforgeHelper.monitor_and_verify_throughput_transmission(test_cxs, duration, page=self.page)
         except Exception as e:
-            print(f"[WARNING] Exception during traffic monitoring and verification: {e}")
+            self.log(f"[WARNING] Exception during traffic monitoring and verification: {e}")
 
         # 1. Wait until spinner turns to check icon (indicating test run is complete)
         wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer
@@ -576,6 +616,29 @@ class ThroughputPage(BasePage):
                 setattr(request.node, "_pdf_report_path", getattr(self.page, "_pdf_report_path"))
             if hasattr(self.page, "_test_logs"):
                 setattr(request.node, "_test_logs", getattr(self.page, "_test_logs"))
+
+        # Direct Allure Attachments
+        try:
+            from utils.allure_helper import AllureHelper
+            pdf_p = getattr(self.page, "_pdf_report_path", None)
+            if pdf_p:
+                AllureHelper.attach_file(pdf_p, name=f"LANforge Instance Report ({instance_name})")
+            
+            # Format Cross-Connect Summary Table for Allure
+            if summary and isinstance(summary, dict):
+                md_table = f"### 📊 Cross-Connect Validation Summary ({instance_name})\n\n"
+                md_table += f"| Cross-Connect Name | Start Pkts | End Pkts | Pkts Transmitted | Status |\n"
+                md_table += f"| :--- | :--- | :--- | :--- | :--- |\n"
+                for name, tracker in summary.items():
+                    res = "PASSED" if tracker.get("passed") else "FAILED"
+                    md_table += f"| `{name}` | `{tracker.get('start_pkts', 0)}` | `{tracker.get('end_pkts', 0)}` | `{tracker.get('pkts_sent', 0)}` | `{res}` |\n"
+                AllureHelper.attach_markdown("Cross-Connect Validation Matrix", md_table)
+
+            logs_p = getattr(self.page, "_test_logs", None)
+            if logs_p:
+                AllureHelper.attach_text("Complete Execution & Step Logs", logs_p)
+        except Exception as e:
+            self.log(f"[WARNING] Allure direct attachment failed: {e}")
 
         # Assert backend validation success
         assert backend_ok, (

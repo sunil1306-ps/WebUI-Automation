@@ -9,6 +9,13 @@ class BasePage:
     def __init__(self, page: Page):
         self.page = page
 
+    def log(self, msg: str):
+        """Print log message to terminal stdout and append to page._cli_logs."""
+        print(msg)
+        if not hasattr(self.page, "_cli_logs"):
+            self.page._cli_logs = []
+        self.page._cli_logs.append(str(msg))
+
     def navigate(self, path: str = ""):
         """Navigate to a path relative to BASE_URL."""
         from utils.config import Config

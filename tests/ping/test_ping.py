@@ -10,6 +10,7 @@ Verifies DUT latency and packet delivery using ping traffic to an IP address or 
 - test_ping_all (all real devices across supported OS types)
 """
 import pytest
+import allure
 from pages.ping_page import PingPage
 from utils.config import Config
 
@@ -52,10 +53,14 @@ def _attach_report_extras(page, extras=None):
 
 
 @pytest.mark.ping
+@allure.epic("Performance & Traffic Analysis")
+@allure.feature("Ping Latency & Packet Loss")
 class TestPing:
     """Validate DUT latency and packet delivery using ping traffic to an IP address or DNS hostname at a 1-second interval."""
 
     @pytest.mark.p0
+    @allure.story("Ping Latency - Android Devices")
+    @allure.severity(allure.severity_level.CRITICAL)
     @pytest.mark.parametrize("ping_cfg", Config.get_ping_test_combinations(), ids=lambda c: c["label"])
     def test_ping_android(self, page, request, ping_cfg, extras=None):
         """Verify Ping latency and packet delivery on all Android real devices."""

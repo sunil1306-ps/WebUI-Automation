@@ -10,6 +10,7 @@ Verifies DUT performance with real devices streaming video using configured medi
 - test_video_streaming_all (all real devices across supported OS types)
 """
 import pytest
+import allure
 from pages.video_streaming_page import VideoStreamingPage
 from utils.config import Config
 
@@ -52,10 +53,14 @@ def _attach_report_extras(page, extras=None):
 
 
 @pytest.mark.video_streaming
+@allure.epic("Application & Browser Performance")
+@allure.feature("Video Streaming Performance")
 class TestVideoStreaming:
-    """Validate DUT performance with real devices streaming video using configured media sources (DASH, Progressive, HLS)."""
+    """Validate DUT performance with real devices streaming video using DASH, Progressive, or HLS."""
 
     @pytest.mark.p0
+    @allure.story("Video Streaming - Android Devices")
+    @allure.severity(allure.severity_level.CRITICAL)
     @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
     def test_video_streaming_android(self, page, request, vs_cfg, extras=None):
         """Verify Video Streaming performance on all Android real devices for configured media source."""

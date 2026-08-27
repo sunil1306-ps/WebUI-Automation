@@ -10,6 +10,7 @@ Verifies DUT QoS handling for TCP/UDP Download, Upload, and Bidirectional traffi
 - test_qos_all (all real devices across supported OS types)
 """
 import pytest
+import allure
 from pages.qos_page import QosPage
 from utils.config import Config
 
@@ -52,10 +53,14 @@ def _attach_report_extras(page, extras=None):
 
 
 @pytest.mark.qos
+@allure.epic("Performance & Traffic Analysis")
+@allure.feature("Quality of Service (QoS)")
 class TestQoS:
     """Validate DUT QoS handling for TCP/UDP Download, Upload, and Bidirectional traffic using VO, VI, BE, BK classification."""
 
     @pytest.mark.p0
+    @allure.story("QoS Android Devices")
+    @allure.severity(allure.severity_level.CRITICAL)
     @pytest.mark.parametrize("qos_cfg", Config.get_qos_test_combinations(), ids=lambda c: c["label"])
     def test_qos_android(self, page, request, qos_cfg, extras=None):
         """Verify QoS performance on all Android real devices for configured scenario."""

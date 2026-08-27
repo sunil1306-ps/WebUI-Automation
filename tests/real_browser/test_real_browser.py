@@ -10,6 +10,7 @@ Verifies DUT performance when real devices access websites (e.g. Google) using r
 - test_real_browser_all_devices (all real devices across supported OS types)
 """
 import pytest
+import allure
 from pages.real_browser_page import RealBrowserPage
 from utils.config import Config
 
@@ -52,10 +53,14 @@ def _attach_report_extras(page, extras):
 
 
 @pytest.mark.real_browser
+@allure.epic("Application & Browser Performance")
+@allure.feature("Real Browser Web Traffic")
 class TestRealBrowser:
-    """Validate DUT performance when real devices access Google using real browser traffic."""
+    """Validate DUT performance when real devices access websites using real browser traffic."""
 
     @pytest.mark.p0
+    @allure.story("Real Browser - Android Devices")
+    @allure.severity(allure.severity_level.CRITICAL)
     @pytest.mark.parametrize("rb_cfg", Config.get_real_browser_test_combinations(), ids=lambda c: c["label"])
     def test_real_browser_android(self, page, request, extras, rb_cfg):
         """Verify Real Browser performance on all Android real devices accessing target URL."""

@@ -7,14 +7,19 @@ screen mirror, app install/uninstall/start/stop, reboot,
 and WiFi enable/disable/clear across all OS types.
 """
 import pytest
+import allure
 from pages.controls_page import ControlsPage
 from utils.config import Config
 
 
 @pytest.mark.controls
+@allure.epic("Device Control & Management")
+@allure.feature("Device Controls")
 class TestControls:
 
     @pytest.mark.p0
+    @allure.story("Screen Mirroring")
+    @allure.severity(allure.severity_level.NORMAL)
     def test_CT_01_screen_mirror_android(self, page):
         """
         CT-01: Verify Screen Mirror works for Android mobile devices.

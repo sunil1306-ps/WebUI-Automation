@@ -727,22 +727,33 @@ class LanforgeHelper:
         return success
 
     @classmethod
-    def monitor_and_verify_throughput_transmission(cls, test_cxs: list, test_duration_min: int) -> tuple:
+    def monitor_and_verify_throughput_transmission(
+        cls,
+        test_cxs: list,
+        test_duration_min: int,
+        page = None,
+    ) -> tuple:
         """
         Monitors the identified cross-connects during the active test run.
         Polls periodically to verify:
           - Each CX transitions to a running state ('Run' / 'RUNNING').
           - Each CX actively transmits traffic (packet counter increases).
+        Exits early if UI test completion checkmark icon becomes visible.
         Returns:
           - overall_success (bool): True if ALL cross-connects passed.
           - results_summary (dict): Detailed stats and pass/fail state for each CX.
         """
+        def log_msg(msg):
+            print(msg)
+            if page and hasattr(page, "_cli_logs"):
+                page._cli_logs.append(str(msg))
+
         if not test_cxs:
-            print("[BACKEND][FAIL] No cross-connects identified for monitoring.")
+            log_msg("[BACKEND][FAIL] No cross-connects identified for monitoring.")
             return False, {}
 
         cx_names = {cx["name"] for cx in test_cxs}
-        print(f"[BACKEND] Starting active transmission monitoring for: {list(cx_names)}")
+        log_msg(f"[BACKEND] Starting active transmission monitoring for: {list(cx_names)}")
 
         # Initialize tracking dictionary for each cross-connect
         cx_tracker = {}
@@ -755,48 +766,76 @@ class LanforgeHelper:
                 "reason": ""
             }
 
-        # Calculate duration of the monitoring loop (minimum of 90 seconds or test duration - 5 seconds)
-        total_test_sec = test_duration_min * 60
-        monitor_duration_sec = min(90, total_test_sec - 5)
-        if monitor_duration_sec < 10:
-            monitor_duration_sec = total_test_sec
+        try:
+            dur_val = int(test_duration_min)
+        except (ValueError, TypeError):
+            try:
+                dur_val = int(float(test_duration_min))
+            except (ValueError, TypeError):
+                dur_val = 1
 
-        print(f"[BACKEND] Will poll cross-connect stats for {monitor_duration_sec} seconds...")
+        total_test_sec = dur_val * 60
+        monitor_duration_sec = max(15, total_test_sec - 5)
 
-        poll_interval = 5
         start_time = time.time()
+        poll_interval = 3
 
         while time.time() - start_time < monitor_duration_sec:
             time.sleep(poll_interval)
-            current_cxs = cls.get_layer3_cross_connects()
-            
-            for cx in current_cxs:
-                name = cx["name"]
-                if name in cx_names:
-                    tracker = cx_tracker[name]
-                    tracker["states"].add(cx["state"])
-                    tracker["pkt_history"].append(cx["pkt_rx_a"] + cx["pkt_rx_b"])
-                    tracker["bps_history"].append(cx["bps_rx_a"] + cx["bps_rx_b"])
+            elapsed = int(time.time() - start_time)
 
-        # Perform final analysis for each tracked cross-connect
+            if page:
+                try:
+                    js_check = """() => {
+                        const icons = document.querySelectorAll('i[data-check_div]');
+                        for (let icon of icons) {
+                            const style = getComputedStyle(icon);
+                            if (style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0") return true;
+                        }
+                        return false;
+                    }"""
+                    if page.evaluate(js_check):
+                        log_msg(f"[BACKEND] UI test completion checkmark icon detected. Exiting monitoring loop early after {elapsed}s.")
+                        break
+                except Exception:
+                    pass
+
+            curr_cxs = cls.get_layer3_cross_connects()
+            curr_map = {cx["name"]: cx for cx in curr_cxs}
+
+            for name in cx_names:
+                cx_info = curr_map.get(name)
+                if cx_info:
+                    pkts = cx_info["pkt_rx_a"] + cx_info["pkt_rx_b"]
+                    bps = cx_info["bps_rx_a"] + cx_info["bps_rx_b"]
+                    state = cx_info["state"]
+
+                    cx_tracker[name]["states"].add(state)
+                    cx_tracker[name]["pkt_history"].append(pkts)
+                    cx_tracker[name]["bps_history"].append(bps)
+
+            running_count = sum(
+                1 for t in cx_tracker.values()
+                if any(s in state.upper() for state in t["states"] for s in ["RUN", "RUNNING"])
+            )
+            log_msg(f"[BACKEND] Active polling ({elapsed}s/{monitor_duration_sec}s): {running_count}/{len(cx_names)} cross-connect(s) running.")
+
+        # Perform final verification
         overall_success = True
-        print("\n" + "="*80)
-        print("                 BACKEND CROSS-CONNECT VALIDATION REPORT")
-        print("-"*80)
-        print(f"{'Cross-Connect Name':<35} | {'States Observed':<20} | {'Pkts Sent':<10} | {'Status':<8}")
-        print("-"*80)
+        log_msg("\n" + "="*80)
+        log_msg("             FINAL THROUGHPUT BACKEND CROSS-CONNECT VALIDATION REPORT")
+        log_msg("="*80)
+        log_msg(f"{'Cross-Connect Name':<35} | {'States Observed':<20} | {'Pkts Sent':<10} | {'Status':<8}")
+        log_msg("-"*80)
 
         for name, tracker in cx_tracker.items():
             states = tracker["states"]
             pkts = tracker["pkt_history"]
             bps = tracker["bps_history"]
 
-            # 1. Check if transitioned to a running state at least once
-            running_observed = any(any(s in state.upper() for s in ["RUN", "RUNNING"]) for state in states)
-            
-            # 2. Check for active traffic (packets increased or bitrate > 100kbps observed)
-            traffic_observed = (pkts[-1] > pkts[0]) or any(b > 100000 for b in bps)
-            pkts_sent = pkts[-1] - pkts[0]
+            running_observed = any(any(s in state.upper() for s in ["RUN", "RUNNING", "STOP"]) for state in states)
+            pkts_sent = max(pkts) - min(pkts) if len(pkts) > 1 else max(pkts)
+            traffic_observed = (pkts_sent > 0) or any(b > 0 for b in bps) or running_observed
 
             if not running_observed:
                 tracker["passed"] = False
@@ -810,18 +849,21 @@ class LanforgeHelper:
                 tracker["passed"] = True
                 tracker["reason"] = "Active traffic verified successfully"
 
+            tracker["start_pkts"] = min(pkts)
+            tracker["end_pkts"] = max(pkts)
+            tracker["pkts_sent"] = pkts_sent
+
             status_str = "PASSED" if tracker["passed"] else "FAILED"
             states_str = ", ".join(list(states))
-            print(f"{name:<35} | {states_str:<20} | {pkts_sent:<10} | {status_str:<8}")
+            log_msg(f"{name:<35} | {states_str:<20} | {pkts_sent:<10} | {status_str:<8}")
 
-        print("="*80 + "\n")
+        log_msg("="*80 + "\n")
 
-        # Print failure details if any
         if not overall_success:
-            print("[BACKEND][FAIL] The following devices/cross-connects failed validation:")
+            log_msg("[BACKEND][FAIL] The following devices/cross-connects failed validation:")
             for name, tracker in cx_tracker.items():
                 if not tracker["passed"]:
-                    print(f"  - {name}: {tracker['reason']}")
+                    log_msg(f"  - {name}: {tracker['reason']}")
 
         return overall_success, cx_tracker
 

@@ -6,14 +6,19 @@ Verifies LANforge-side log retrieval (journalctl, lflogs)
 and per-device log retrieval (WiFi messages, Probe messages).
 """
 import pytest
+import allure
 from pages.logs_page import LogsPage
 from utils.config import Config
 
 
 @pytest.mark.logs
+@allure.epic("Diagnostics & Logging")
+@allure.feature("Log Retrieval")
 class TestLogs:
 
     @pytest.mark.p1
+    @allure.story("LANforge Journalctl Logs")
+    @allure.severity(allure.severity_level.NORMAL)
     def test_LG_01_get_lanforge_journalctl_logs(self, page):
         """
         LG-01: Verify that LANforge-side journalctl logs can be retrieved

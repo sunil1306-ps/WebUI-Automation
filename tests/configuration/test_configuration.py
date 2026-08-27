@@ -14,14 +14,19 @@ Verifies that WPA2 Wi-Fi configuration can be applied to:
 Handsfree Configuration loaded automatically from test_data/test_config.yaml.
 """
 import pytest
+import allure
 from pages.configuration_page import ConfigurationPage
 from utils.config import Config
 
 
 @pytest.mark.configuration
+@allure.epic("System Setup & Configuration")
+@allure.feature("Wi-Fi Security Configuration")
 class TestConfiguration:
 
     @pytest.mark.p0
+    @allure.story("Wi-Fi Security Profile Provisioning")
+    @allure.severity(allure.severity_level.BLOCKER)
     @pytest.mark.parametrize("security", Config.SECURITIES)
     @pytest.mark.parametrize("os_type", Config.TARGET_OS_LIST)
     def test_configure_securities_across_os(self, page, os_type, security):

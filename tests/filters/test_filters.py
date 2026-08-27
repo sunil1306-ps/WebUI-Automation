@@ -5,14 +5,19 @@ Tests: FL-01 to FL-05
 Verifies device list filtering by OS type, SSID, controls, connectivity, and app state.
 """
 import pytest
+import allure
 from pages.filters_page import FiltersPage
 from utils.config import Config
 
 
 @pytest.mark.filters
+@allure.epic("UI & Navigation")
+@allure.feature("Device Filtering")
 class TestFilters:
 
     @pytest.mark.p1
+    @allure.story("OS Type Filtering")
+    @allure.severity(allure.severity_level.NORMAL)
     def test_FL_01_filter_devices_by_os_type(self, page):
         """
         FL-01: Verify devices can be filtered by OS Type.

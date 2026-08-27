@@ -100,6 +100,43 @@ def fresh_page(browser: Browser):
     context.close()
 
 
+# ── Test Execution Terminal Log Capture ────────────────────────────────────────
+
+import sys
+
+class TeeLogger:
+    def __init__(self, original_stdout):
+        self.original_stdout = original_stdout
+        self.buffer = []
+
+    def write(self, buf):
+        try:
+            self.original_stdout.write(buf)
+        except Exception:
+            pass
+        self.buffer.append(str(buf))
+
+    def flush(self):
+        try:
+            self.original_stdout.flush()
+        except Exception:
+            pass
+
+    def get_logs(self):
+        return "".join(self.buffer)
+
+
+@pytest.fixture(autouse=True)
+def capture_stdout_logs(request):
+    """Autouse fixture to capture ALL stdout prints live into request.node._captured_terminal_logs."""
+    original_stdout = sys.stdout
+    logger = TeeLogger(original_stdout)
+    sys.stdout = logger
+    yield
+    sys.stdout = original_stdout
+    request.node._captured_terminal_logs = logger.get_logs()
+
+
 # ── Test Report Enhancements (Screenshots, PDF links, and Logs in report.html) ─
 
 @pytest.fixture(autouse=True)
@@ -127,6 +164,11 @@ def pytest_runtest_makereport(item, call):
 
     if report.when == "call":
         page = item.funcargs.get("page")
+        try:
+            from utils.allure_helper import AllureHelper
+        except ImportError:
+            AllureHelper = None
+
         if page:
             extra = getattr(report, "extra", [])
             from pytest_html import extras
@@ -142,6 +184,11 @@ def pytest_runtest_makereport(item, call):
                 except Exception as e:
                     print(f"\n[WARNING] Could not capture screenshot: {e}")
 
+                # Attach to Allure Report on failure
+                if AllureHelper:
+                    AllureHelper.attach_screenshot(page, name=f"Failure Screenshot - {item.name}")
+
+            # Attach PDF report if generated
             pdf_path = getattr(item, "_pdf_report_path", None) or getattr(page, "_pdf_report_path", None)
             if pdf_path:
                 try:
@@ -155,22 +202,46 @@ def pytest_runtest_makereport(item, call):
                 except Exception as e:
                     print(f"[WARNING] Could not attach PDF link to report.extra: {e}")
 
-            test_logs = getattr(item, "_test_logs", None) or getattr(page, "_test_logs", None)
-            if not test_logs:
-                cli_logs = getattr(page, "_cli_logs", [])
-                if cli_logs:
-                    test_logs = "\n".join(cli_logs)
+                # Attach PDF to Allure
+                if AllureHelper:
+                    AllureHelper.attach_file(pdf_path, name=f"LANforge Instance Report ({os.path.basename(pdf_path)})")
+
+            # Attach Test Execution Logs (TeeLogger stdout + capstdout + page logs)
+            logs_list = []
+            
+            tee_logs = getattr(item, "_captured_terminal_logs", "")
+            if tee_logs and tee_logs.strip():
+                logs_list.append(tee_logs.strip())
+
+            if hasattr(report, "capstdout") and report.capstdout and report.capstdout.strip() not in logs_list:
+                logs_list.append(report.capstdout.strip())
+            
+            page_logs = getattr(item, "_test_logs", None) or getattr(page, "_test_logs", None)
+            if page_logs and str(page_logs).strip() not in logs_list:
+                logs_list.append(str(page_logs).strip())
+
+            cli_logs = getattr(page, "_cli_logs", [])
+            if cli_logs:
+                cli_str = "\n".join(cli_logs).strip()
+                if cli_str not in logs_list:
+                    logs_list.append(cli_str)
+
+            test_logs = "\n\n".join(filter(None, logs_list)).strip()
 
             if test_logs:
                 try:
                     extra.append(extras.text(test_logs, name="Test Execution Logs"))
                     extra.append(extras.html(
                         f"<details open style='margin-top:8px;border:1px solid #ccc;padding:6px;border-radius:4px;background:#1e1e1e;color:#dcdcdc;'>"
-                        f"<summary style='cursor:pointer;font-weight:bold;color:#4da6ff;'>📋 View Test Execution & WebUI Logs</summary>"
-                        f"<pre style='white-space:pre-wrap;word-break:break-word;font-size:12px;margin-top:8px;max-height:350px;overflow-y:auto;'>{test_logs}</pre>"
+                        f"<summary style='cursor:pointer;font-weight:bold;color:#4da6ff;'>📋 View Complete Test Execution & WebUI Logs</summary>"
+                        f"<pre style='white-space:pre-wrap;word-break:break-word;font-size:12px;margin-top:8px;max-height:450px;overflow-y:auto;background:#121212;padding:10px;border-radius:4px;'>{test_logs}</pre>"
                         f"</details>"
                     ))
                 except Exception as e:
                     print(f"[WARNING] Could not attach test logs to report.extra: {e}")
+
+                # Attach Logs to Allure Report
+                if AllureHelper:
+                    AllureHelper.attach_text("Complete Test Execution Logs", test_logs)
 
             report.extra = extra

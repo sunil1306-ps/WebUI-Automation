@@ -10,14 +10,19 @@ Verifies Android device operations:
 - stop_app
 """
 import pytest
+import allure
 from pages.controls_page import ControlsPage
 from utils.config import Config
 
 
 @pytest.mark.controls
+@allure.epic("Device Control & Management")
+@allure.feature("Android Device Controls")
 class TestAndroidControls:
 
     @pytest.mark.p0
+    @allure.story("Android Screen Mirroring")
+    @allure.severity(allure.severity_level.NORMAL)
     def test_screen_mirror(self, page):
         """
         Verify Screen Mirror functionality for Android mobile devices.

@@ -10,6 +10,7 @@ Verifies DUT interoperability performance execution across device platforms:
 - test_interop_all (all real devices running different supported OS types)
 """
 import pytest
+import allure
 from pages.interop_page import InteropPage
 from utils.config import Config
 
@@ -20,10 +21,14 @@ def _attach_report_extras(page, extras):
 
 
 @pytest.mark.interop
+@allure.epic("Interoperability & Cross-Platform")
+@allure.feature("Interoperability Performance")
 class TestInterop:
     """Validate DUT interoperability performance across real devices running different supported OS types."""
 
     @pytest.mark.p0
+    @allure.story("Interop - Android Devices")
+    @allure.severity(allure.severity_level.CRITICAL)
     @pytest.mark.parametrize("ia_cfg", Config.get_interop_test_combinations(), ids=lambda c: c["label"])
     def test_interoperability_android(self, page, request, extras, ia_cfg):
         """Verify DUT interoperability performance on all Android real devices."""

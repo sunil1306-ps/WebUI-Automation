@@ -6,12 +6,15 @@ Verifies that the WebUI correctly reflects the device upgrade process
 for Windows, Linux, and MacBook devices.
 """
 import pytest
+import allure
 from playwright.sync_api import expect
 from pages.interop_page import InteropPage
 from utils.config import Config
 
 
 @pytest.mark.upgrade
+@allure.epic("System Setup & Configuration")
+@allure.feature("Device Firmware & Software Upgrade")
 class TestUpgrade:
 
     # Selectors for the upgrade workflow — update these to match actual WebUI

@@ -9,13 +9,18 @@ Verifies general device controls across all OS types:
 - clear_wifi
 """
 import pytest
+import allure
 from pages.controls_page import ControlsPage
 
 
 @pytest.mark.controls
+@allure.epic("Device Control & Management")
+@allure.feature("General Device Controls")
 class TestDeviceControls:
 
     @pytest.mark.p0
+    @allure.story("Reboot All Devices")
+    @allure.severity(allure.severity_level.CRITICAL)
     def test_reboot_all(self, page):
         """
         Verify all devices across all OS types can be rebooted at once.

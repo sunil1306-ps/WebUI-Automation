@@ -10,6 +10,7 @@ Verifies DUT behavior when real-device ports are reset and verify that the devic
 - test_port_reset_all (all real devices across supported OS types)
 """
 import pytest
+import allure
 from pages.port_reset_page import PortResetPage
 from utils.config import Config
 
@@ -52,10 +53,14 @@ def _attach_report_extras(page, extras=None):
 
 
 @pytest.mark.port_reset
+@allure.epic("Device Control & Robustness")
+@allure.feature("Port Reset & Interface Recovery")
 class TestPortReset:
     """Validate DUT behavior when real-device ports are reset and verify that devices recover to expected operational state."""
 
     @pytest.mark.p0
+    @allure.story("Port Reset - Android Devices")
+    @allure.severity(allure.severity_level.CRITICAL)
     @pytest.mark.parametrize("pr_cfg", Config.get_port_reset_test_combinations(), ids=lambda c: c["label"])
     def test_port_reset_android(self, page, request, pr_cfg, extras=None):
         """Verify Port Reset behavior on all Android real devices."""

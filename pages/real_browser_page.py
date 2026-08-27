@@ -544,6 +544,28 @@ class RealBrowserPage(BasePage):
                 if hasattr(self.page, "_test_logs"):
                     setattr(request.node, "_test_logs", getattr(self.page, "_test_logs"))
 
+            # Direct Allure Attachments
+            try:
+                from utils.allure_helper import AllureHelper
+                pdf_p = getattr(self.page, "_pdf_report_path", None)
+                if pdf_p:
+                    AllureHelper.attach_file(pdf_p, name=f"LANforge Instance Report ({instance_name})")
+                
+                if summary and isinstance(summary, dict):
+                    md_table = f"### 📊 Real Browser Endpoint Validation Summary ({instance_name})\n\n"
+                    md_table += f"| Endpoint Name | Start Pkts | End Pkts | Pkts Transmitted | Status |\n"
+                    md_table += f"| :--- | :--- | :--- | :--- | :--- |\n"
+                    for name, tracker in summary.items():
+                        res = "PASSED" if tracker.get("passed") else "FAILED"
+                        md_table += f"| `{name}` | `{tracker.get('start_pkts', 0)}` | `{tracker.get('end_pkts', 0)}` | `{tracker.get('pkts_sent', 0)}` | `{res}` |\n"
+                    AllureHelper.attach_markdown("Real Browser Validation Matrix", md_table)
+
+                logs_p = getattr(self.page, "_test_logs", None)
+                if logs_p:
+                    AllureHelper.attach_text("Complete Execution & Step Logs", logs_p)
+            except Exception as e:
+                self.log(f"[WARNING] Allure direct attachment failed: {e}")
+
             # Assert backend validation success
             assert backend_ok, (
                 f"Backend Validation FAILED: Not all Layer 4 real-browser endpoints "

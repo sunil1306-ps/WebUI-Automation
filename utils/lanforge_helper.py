@@ -1108,8 +1108,8 @@ class LanforgeHelper:
                 dur_val = 1
 
         total_test_sec = dur_val * 60
-        monitor_duration_sec = max(15, total_test_sec - 5)
-        print(f"[BACKEND] Starting continuous Mixed Traffic ({exec_type.upper()}) cross-connect monitoring ({monitor_duration_sec}s)...")
+        monitor_duration_sec = max(60, total_test_sec + 600)
+        print(f"[BACKEND] Starting continuous Mixed Traffic ({exec_type.upper()}) cross-connect monitoring (up to {monitor_duration_sec}s until checkmark)...")
 
         tracked_l3 = {}
         tracked_l4 = {}

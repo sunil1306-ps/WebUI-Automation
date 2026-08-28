@@ -697,8 +697,13 @@ class MixedTrafficPage(BasePage):
             if run_duration_min == 0:
                 run_duration_min = 1
 
-        # Continuous Mixed Traffic backend cross-connect monitoring across L3, L4-7, and Generic tabs
+        # 1. Wait until WebUI checkmark icon appears (All sub-tests completed)
+        wait_timeout = (run_duration_min * 60) + 600  # duration + 10 minutes setup/execution buffer
+        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
+
+        # 2. NOW perform backend transmission verification (After test completes in WebUI)
         backend_ok = False
+        summary = {}
         try:
             backend_ok, summary = LanforgeHelper.monitor_and_verify_mixed_traffic_transmission(
                 prev_l3=prev_l3,
@@ -713,9 +718,6 @@ class MixedTrafficPage(BasePage):
             )
         except Exception as e:
             print(f"[WARNING] Exception during Mixed Traffic continuous cross-connect monitoring: {e}")
-
-        wait_timeout = (run_duration_min * 60) + 300  # duration + 5 minutes setup buffer
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         # Validate & Save reports
         self.validate_charts(instance_name)

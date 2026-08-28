@@ -581,17 +581,17 @@ class ThroughputPage(BasePage):
         except Exception as e:
             self.log(f"[WARNING] Failed to identify test cross-connects: {e}")
 
-        # Monitor and verify active transmission of each device's cross-connect during the test run
+        # 1. Wait until spinner turns to check icon (indicating test run is complete)
+        wait_timeout = (duration * 60) + 300  # duration + 5 minutes setup buffer
+        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
+
+        # 2. Monitor and verify active transmission of each device's cross-connect after test completes
         backend_ok = False
         summary = {}
         try:
             backend_ok, summary = LanforgeHelper.monitor_and_verify_throughput_transmission(test_cxs, duration, page=self.page)
         except Exception as e:
             self.log(f"[WARNING] Exception during traffic monitoring and verification: {e}")
-
-        # 1. Wait until spinner turns to check icon (indicating test run is complete)
-        wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         # 2. Validate charts/graphs
         self.page.wait_for_timeout(500)

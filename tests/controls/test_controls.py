@@ -18,6 +18,16 @@ from utils.config import Config
 class TestControls:
 
     @pytest.mark.p0
+    @allure.story("Device Connectivity Validation")
+    @allure.severity(allure.severity_level.BLOCKER)
+    def test_CT_00_device_connectivity_all_devices(self, page):
+        """
+        CT-00: Verify all expected testbed devices are loaded and active (e.g. 3/3 connected).
+        """
+        controls = ControlsPage(page)
+        controls.validate_connectivity(expected_count=3)
+
+    @pytest.mark.p0
     @allure.story("Screen Mirroring")
     @allure.severity(allure.severity_level.NORMAL)
     def test_CT_01_screen_mirror_android(self, page):

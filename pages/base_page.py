@@ -16,6 +16,16 @@ class BasePage:
             self.page._cli_logs = []
         self.page._cli_logs.append(str(msg))
 
+    def attach_test_logs(self, name: str = "Execution Logs"):
+        """Attach collected execution logs to Allure report."""
+        if hasattr(self.page, "_cli_logs") and self.page._cli_logs:
+            try:
+                from utils.allure_helper import AllureHelper
+                logs_text = "\n".join(self.page._cli_logs)
+                AllureHelper.attach_text(name, logs_text)
+            except Exception as e:
+                print(f"[WARNING] Failed to attach logs to Allure: {e}")
+
     def navigate(self, path: str = ""):
         """Navigate to a path relative to BASE_URL."""
         from utils.config import Config

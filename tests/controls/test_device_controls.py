@@ -19,6 +19,16 @@ from pages.controls_page import ControlsPage
 class TestDeviceControls:
 
     @pytest.mark.p0
+    @allure.story("Device Connectivity Validation")
+    @allure.severity(allure.severity_level.BLOCKER)
+    def test_device_connectivity(self, page):
+        """
+        Verify all expected testbed devices are loaded and active (e.g. 3/3 connected).
+        """
+        controls = ControlsPage(page)
+        controls.validate_connectivity(expected_count=3)
+
+    @pytest.mark.p0
     @allure.story("Reboot All Devices")
     @allure.severity(allure.severity_level.CRITICAL)
     def test_reboot_all_devices(self, page):

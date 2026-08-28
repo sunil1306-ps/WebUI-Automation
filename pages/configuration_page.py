@@ -455,28 +455,46 @@ class ConfigurationPage(BasePage):
         connected_devices = [d for d in results if d["status"] == "Connected" and not d["reason"]]
         failed_devices = [d for d in results if d["status"] != "Connected" or d["reason"]]
 
-        print(f"\n--------------------------------------------------")
-        print(f"   VALIDATION RESULTS FOR {os_type}")
-        print(f"--------------------------------------------------")
-        print(f"Total Devices Checked : {len(results)}")
-        print(f"Connected Devices     : {len(connected_devices)}")
-        print(f"Failed Devices        : {len(failed_devices)}")
+        self.log(f"\n--------------------------------------------------")
+        self.log(f"   VALIDATION RESULTS FOR {os_type}")
+        self.log(f"--------------------------------------------------")
+        self.log(f"Total Devices Checked : {len(results)}")
+        self.log(f"Connected Devices     : {len(connected_devices)}")
+        self.log(f"Failed Devices        : {len(failed_devices)}")
 
         for dev in results:
             if dev["status"] == "Connected" and not dev["reason"]:
-                print(f"[PASS] Device '{dev['name']}' connected successfully! IP: {dev['ip']}, SSID: {dev['ssid']}")
+                self.log(f"[PASS] Device '{dev['name']}' connected successfully! IP: {dev['ip']}, SSID: {dev['ssid']}")
             else:
-                print(f"[FAIL] Device '{dev['name']}' failed connection! Status: {dev['status']}, Reason: {dev['reason']}")
+                self.log(f"[FAIL] Device '{dev['name']}' failed connection! Status: {dev['status']}, Reason: {dev['reason']}")
 
-        # Failure assertion: If 0 devices connected out of non-zero devices, fail test
-        if len(results) > 0 and len(connected_devices) == 0:
+        # Attach Allure Markdown Summary Matrix
+        try:
+            from utils.allure_helper import AllureHelper
+            md_table = f"### 📊 Wi-Fi Security Configuration Validation Summary ({os_type} - {security})\n\n"
+            md_table += "| Device Name | Target SSID | Security Profile | Displayed Status | Displayed IP | Final Result |\n"
+            md_table += "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+            for dev in results:
+                st = "PASSED" if dev["status"] == "Connected" and not dev["reason"] else "FAILED"
+                md_table += f"| `{dev['name']}` | `{ssid}` | `{security}` | `{dev['status']}` | `{dev['ip'] or 'N/A'}` | `{st}` |\n"
+            md_table += f"\n**Overall Connectivity Status**: `{len(connected_devices)}/{len(results)} Connected`\n"
+            AllureHelper.attach_markdown("Wi-Fi Configuration Validation Matrix", md_table)
+        except Exception as e:
+            self.log(f"[WARNING] Failed to attach configuration matrix to Allure: {e}")
+
+        # Attach Execution Logs
+        self.attach_test_logs("Wi-Fi Configuration Logs")
+
+        # Failure assertion: Require all target devices (e.g. 3/3) to connect
+        if len(results) > 0 and len(connected_devices) < len(results):
+            failed_names = [d['name'] for d in failed_devices]
             raise AssertionError(
-                f"Wi-Fi Configuration failed! 0 out of {len(results)} {os_type} devices obtained IP address / connected within {wait_seconds}s."
+                f"Wi-Fi Configuration failed! Only {len(connected_devices)} out of {len(results)} {os_type} devices connected within {wait_seconds}s. Failed devices: {failed_names}"
             )
         elif len(results) == 0:
-            print(f"\n[WARNING] No visible device cards found for OS: {os_type}")
+            self.log(f"\n[WARNING] No visible device cards found for OS: {os_type}")
         else:
-            print(f"\n[PASS] Wi-Fi Configuration verified ({len(connected_devices)}/{len(results)} connected).")
+            self.log(f"\n[PASS] Wi-Fi Configuration verified ({len(connected_devices)}/{len(results)} connected).")
 
     def apply_config_to_all(
         self,

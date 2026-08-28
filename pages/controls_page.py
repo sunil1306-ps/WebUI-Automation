@@ -317,18 +317,100 @@ class ControlsPage(BasePage):
                 results.append((header_text, False, reason))
 
         # Assert at least one stream is running
-        successful_streams = [name for name, success, reason in results if success]
-        failed_streams = [name for name, success, reason in results if not success]
-        
-        print(f"\n=== SCREEN MIRROR REPORT ===")
-        print(f"Active   : {successful_streams}")
-        print(f"Inactive : {failed_streams}")
-        print(f"============================\n")
+        # Attach Markdown matrix to Allure
+        try:
+            from utils.allure_helper import AllureHelper
+            md_table = "### 📊 Screen Mirroring Validation Summary\n\n"
+            md_table += "| Device Name | Stream Element (`<iframe>`) | Scrcpy Server Status | Status |\n"
+            md_table += "| :--- | :--- | :--- | :--- |\n"
+            for name, success, reason in results:
+                st = "PASSED" if success else "FAILED"
+                md_table += f"| `{name}` | `<iframe> Active` | `{reason}` | `{st}` |\n"
+            AllureHelper.attach_markdown("Screen Mirroring Validation Matrix", md_table)
+        except Exception as e:
+            print(f"[WARNING] Failed to attach screen mirror matrix to Allure: {e}")
+
+        self.attach_test_logs("Screen Mirroring Execution Logs")
 
         if not successful_streams:
             raise AssertionError(f"All screen mirror streams failed. Results: {results}")
 
-        print(f"[PASS] Screen mirror stream verification complete.")
+    # ── Device Connectivity Validation ───────────────────────────────────────
+
+    def validate_connectivity(self, expected_count: int = None) -> bool:
+        """
+        Validate device connectivity across visible cards.
+        Checks if total connected devices == expected_count (e.g. 3/3 connected).
+        Passes ONLY if all expected devices (3/3) are connected; otherwise fails!
+        Attaches Connectivity Matrix and Logs to Allure.
+        """
+        self.log("\n" + "="*80)
+        self.log("             DEVICE CONNECTIVITY VALIDATION REPORT")
+        self.log("="*80)
+
+        cards = self.page.locator(".phone_card")
+        count = cards.count()
+        
+        connected_devs = []
+        offline_devs = []
+
+        for i in range(count):
+            card = cards.nth(i)
+            if not card.is_visible():
+                continue
+            name_el = card.locator(".card_text_content span[title], p span[title]").first
+            name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+            
+            card_json = self._get_checkbox_json(card)
+            card_text = (card.text_content() or "").lower()
+            
+            is_offline = (
+                card_json.get("timed-out") in ["true", True] or
+                card_json.get("phantom") in ["true", True] or
+                "timed out" in card_text or
+                "phantom" in card_text or
+                "disconnected" in card_text or
+                "down" in card_text
+            )
+            
+            if is_offline:
+                offline_devs.append(name)
+            else:
+                connected_devs.append(name)
+
+        total_found = len(connected_devs) + len(offline_devs)
+        target_expected = expected_count if expected_count is not None else total_found
+        
+        connected_count = len(connected_devs)
+        is_pass = (connected_count == target_expected) and (target_expected > 0)
+        status_str = f"PASSED ({connected_count}/{target_expected} Connected)" if is_pass else f"FAILED ({connected_count}/{target_expected} Connected)"
+
+        self.log(f"Total Expected Devices  : {target_expected}")
+        self.log(f"Total Connected Devices : {connected_count}")
+        self.log(f"Connected Devices List  : {connected_devs}")
+        self.log(f"Offline / Missing List  : {offline_devs}")
+        self.log(f"Connectivity Status     : {status_str}")
+        self.log("="*80 + "\n")
+
+        # Attach Markdown Matrix to Allure
+        try:
+            from utils.allure_helper import AllureHelper
+            md_table = "### 📊 Device Connectivity Validation Summary\n\n"
+            md_table += "| Total Expected | Total Connected | Connected Devices | Offline / Missing Devices | Overall Status |\n"
+            md_table += "| :--- | :--- | :--- | :--- | :--- |\n"
+            conn_str = ", ".join(connected_devs) if connected_devs else "None"
+            off_str = ", ".join(offline_devs) if offline_devs else "None"
+            md_table += f"| `{target_expected}` | `{connected_count}` | `{conn_str}` | `{off_str}` | `{status_str}` |\n"
+            AllureHelper.attach_markdown("Device Connectivity Validation Matrix", md_table)
+        except Exception as e:
+            self.log(f"[WARNING] Failed to attach connectivity matrix to Allure: {e}")
+
+        # Attach Execution Logs to Allure
+        self.attach_test_logs("Connectivity Verification Logs")
+
+        # Pass/Fail assertion
+        assert is_pass, f"Connectivity Validation FAILED! Only {connected_count}/{target_expected} devices connected. Offline/Missing devices: {offline_devs}"
+        return True
 
     # ── Post-Action Stabilization & UI / ADB Validation Helpers ──────────────
 
@@ -404,18 +486,31 @@ class ControlsPage(BasePage):
 
             # If all devices have the app installed, we are done
             if not missing_list:
-                print(f"[PASS] App package '{package_name}' verified installed on all {len(installed_list)} devices!")
+                self.log(f"[PASS] App package '{package_name}' verified installed on all {len(installed_list)} devices!")
+                try:
+                    from utils.allure_helper import AllureHelper
+                    md_table = f"### 📊 App Installation Validation Summary (`{package_name}`)\n\n"
+                    md_table += "| Device Model | Serial Number | Verification Source | Status |\n"
+                    md_table += "| :--- | :--- | :--- | :--- |\n"
+                    for model, serial, inst in results:
+                        st = "PASSED (Installed)" if inst else "FAILED (Missing)"
+                        md_table += f"| `{model}` | `{serial}` | `ADB pm list packages` | `{st}` |\n"
+                    AllureHelper.attach_markdown("App Installation Validation Matrix", md_table)
+                except Exception:
+                    pass
+                self.attach_test_logs("App Installation Execution Logs")
                 return True
 
             elapsed = time.time() - start_time
             if elapsed >= timeout_sec:
-                print("\n=== APP INSTALLATION STATUS SUMMARY ===")
-                print(f"Installed ({len(installed_list)}): {installed_list}")
-                print(f"Missing   ({len(missing_list)}): {missing_list}")
-                print("========================================\n")
+                self.log("\n=== APP INSTALLATION STATUS SUMMARY ===")
+                self.log(f"Installed ({len(installed_list)}): {installed_list}")
+                self.log(f"Missing   ({len(missing_list)}): {missing_list}")
+                self.log("========================================\n")
+                self.attach_test_logs("App Installation Execution Logs")
                 raise AssertionError(f"App package '{package_name}' is still missing on: {missing_list} after {timeout_sec}s")
 
-            print(f"[INFO] App not yet installed on all devices. Still missing on {len(missing_list)} devices. Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.log(f"[INFO] App not yet installed on all devices. Still missing on {len(missing_list)} devices. Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             time.sleep(5)
 
     def validate_app_uninstalled(self, package_name: str = None, timeout_sec: int = 40) -> bool:
@@ -424,12 +519,12 @@ class ControlsPage(BasePage):
         Polls adb -s package list for up to timeout_sec.
         """
         package_name = package_name or Config.PACKAGE_NAME
-        print(f"[INFO] Validating App Package Uninstallation: '{package_name}' across all attached devices...")
+        self.log(f"[INFO] Validating App Package Uninstallation: '{package_name}' across all attached devices...")
 
         start_time = time.time()
         devices = self._get_adb_devices()
         if not devices:
-            print("[WARNING] No ADB devices detected. Skipping detailed package validation.")
+            self.log("[WARNING] No ADB devices detected. Skipping detailed package validation.")
             return True
 
         while True:
@@ -449,18 +544,31 @@ class ControlsPage(BasePage):
 
             # If all devices have the app uninstalled, we are done
             if not still_installed:
-                print(f"[PASS] App package '{package_name}' verified uninstalled on all {len(uninstalled_list)} devices!")
+                self.log(f"[PASS] App package '{package_name}' verified uninstalled on all {len(uninstalled_list)} devices!")
+                try:
+                    from utils.allure_helper import AllureHelper
+                    md_table = f"### 📊 App Uninstallation Validation Summary (`{package_name}`)\n\n"
+                    md_table += "| Device Model | Serial Number | Verification Source | Status |\n"
+                    md_table += "| :--- | :--- | :--- | :--- |\n"
+                    for model, serial, success in results:
+                        st = "PASSED (Uninstalled)" if success else "FAILED (Still Installed)"
+                        md_table += f"| `{model}` | `{serial}` | `ADB pm list packages` | `{st}` |\n"
+                    AllureHelper.attach_markdown("App Uninstallation Validation Matrix", md_table)
+                except Exception:
+                    pass
+                self.attach_test_logs("App Uninstallation Execution Logs")
                 return True
 
             elapsed = time.time() - start_time
             if elapsed >= timeout_sec:
-                print("\n=== APP UNINSTALLATION STATUS SUMMARY ===")
-                print(f"Uninstalled successfully ({len(uninstalled_list)}): {uninstalled_list}")
-                print(f"Still Installed          ({len(still_installed)}): {still_installed}")
-                print("==========================================\n")
+                self.log("\n=== APP UNINSTALLATION STATUS SUMMARY ===")
+                self.log(f"Uninstalled successfully ({len(uninstalled_list)}): {uninstalled_list}")
+                self.log(f"Still Installed          ({len(still_installed)}): {still_installed}")
+                self.log("==========================================\n")
+                self.attach_test_logs("App Uninstallation Execution Logs")
                 raise AssertionError(f"App package '{package_name}' is still installed on: {still_installed} after {timeout_sec}s")
 
-            print(f"[INFO] App not yet uninstalled on all devices. Still installed on {len(still_installed)} devices. Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.log(f"[INFO] App not yet uninstalled on all devices. Still installed on {len(still_installed)} devices. Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             time.sleep(5)
 
     def _get_card_os_type(self, card, name: str) -> str:
@@ -590,21 +698,33 @@ class ControlsPage(BasePage):
                 return True
 
             if passed_count == participating_count and participating_count > 0:
-                print(f"[PASS] Wi-Fi verified ENABLED on all {passed_count} participating devices!")
-                if non_participating_devices:
-                    print(f"[INFO] Non-participating devices (already enabled initially): {non_participating_devices}")
+                self.log(f"[PASS] Wi-Fi verified ENABLED on all {passed_count} participating devices!")
+                try:
+                    from utils.allure_helper import AllureHelper
+                    md_table = "### 📊 Wi-Fi Enabled Validation Summary\n\n"
+                    md_table += "| Device Name | Initial State | Target State | Final WebUI State | Status |\n"
+                    md_table += "| :--- | :--- | :--- | :--- | :--- |\n"
+                    for dev_name in initial_states:
+                        init_st = initial_states[dev_name]
+                        st = "PASSED (Enabled)" if dev_name not in failed_devices else "FAILED"
+                        md_table += f"| `{dev_name}` | `{init_st}` | `Enabled` | `Enabled` | `{st}` |\n"
+                    AllureHelper.attach_markdown("Wi-Fi Enabled Validation Matrix", md_table)
+                except Exception:
+                    pass
+                self.attach_test_logs("Wi-Fi Enable Execution Logs")
                 return True
                 
             elapsed = time.monotonic() - start_time
             if elapsed >= timeout_sec:
-                print(f"\n=== WI-FI ENABLE FAILURE SUMMARY ===")
-                print(f"Participating Succeeded Count: {passed_count}/{participating_count}")
-                print(f"Failed Devices List          : {failed_devices}")
-                print(f"Non-Participating Devices    : {non_participating_devices}")
-                print(f"====================================\n")
+                self.log(f"\n=== WI-FI ENABLE FAILURE SUMMARY ===")
+                self.log(f"Participating Succeeded Count: {passed_count}/{participating_count}")
+                self.log(f"Failed Devices List          : {failed_devices}")
+                self.log(f"Non-Participating Devices    : {non_participating_devices}")
+                self.log(f"====================================\n")
+                self.attach_test_logs("Wi-Fi Enable Execution Logs")
                 raise AssertionError(f"Wi-Fi failed to enable on: {failed_devices} after {timeout_sec}s")
                 
-            print(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.log(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
 
     def validate_wifi_disabled(self, os_type: str = "All Devices", timeout_sec: int = 90) -> bool:
@@ -612,12 +732,12 @@ class ControlsPage(BasePage):
         Validate that Wi-Fi adapter is disabled across devices that were initially enabled.
         Polls for up to timeout_sec.
         """
-        print("[INFO] Validating Wi-Fi Disabled status on WebUI cards...")
+        self.log("[INFO] Validating Wi-Fi Disabled status on WebUI cards...")
         start_time = time.monotonic()
         
         initial_states = getattr(self, "initial_wifi_states", {})
         if not initial_states:
-            print("[WARNING] Initial states not captured. Treating all visible cards as participating.")
+            self.log("[WARNING] Initial states not captured. Treating all visible cards as participating.")
             
         while True:
             cards = self.page.locator(".phone_card")
@@ -649,30 +769,42 @@ class ControlsPage(BasePage):
                 else:
                     failed_devices.append(name)
                     
-            print(f"[INFO] Wi-Fi Disable Check: {passed_count}/{participating_count} participating devices transitioned.")
+            self.log(f"[INFO] Wi-Fi Disable Check: {passed_count}/{participating_count} participating devices transitioned.")
             
             if participating_count == 0:
-                print("[INFO] No devices required state transition (already in target state).")
+                self.log("[INFO] No devices required state transition (already in target state).")
                 if non_participating_devices:
-                    print(f"[INFO] Non-participating devices (already disabled initially): {non_participating_devices}")
+                    self.log(f"[INFO] Non-participating devices (already disabled initially): {non_participating_devices}")
                 return True
 
             if passed_count == participating_count and participating_count > 0:
-                print(f"[PASS] Wi-Fi verified DISABLED on all {passed_count} participating devices!")
-                if non_participating_devices:
-                    print(f"[INFO] Non-participating devices (already disabled initially): {non_participating_devices}")
+                self.log(f"[PASS] Wi-Fi verified DISABLED on all {passed_count} participating devices!")
+                try:
+                    from utils.allure_helper import AllureHelper
+                    md_table = "### 📊 Wi-Fi Disabled Validation Summary\n\n"
+                    md_table += "| Device Name | Initial State | Target State | Final WebUI State | Status |\n"
+                    md_table += "| :--- | :--- | :--- | :--- | :--- |\n"
+                    for dev_name in initial_states:
+                        init_st = initial_states[dev_name]
+                        st = "PASSED (Disabled)" if dev_name not in failed_devices else "FAILED"
+                        md_table += f"| `{dev_name}` | `{init_st}` | `Disabled` | `Disabled` | `{st}` |\n"
+                    AllureHelper.attach_markdown("Wi-Fi Disabled Validation Matrix", md_table)
+                except Exception:
+                    pass
+                self.attach_test_logs("Wi-Fi Disable Execution Logs")
                 return True
                 
             elapsed = time.monotonic() - start_time
             if elapsed >= timeout_sec:
-                print(f"\n=== WI-FI DISABLE FAILURE SUMMARY ===")
-                print(f"Participating Succeeded Count: {passed_count}/{participating_count}")
-                print(f"Failed Devices List          : {failed_devices}")
-                print(f"Non-Participating Devices    : {non_participating_devices}")
-                print(f"=====================================\n")
+                self.log(f"\n=== WI-FI DISABLE FAILURE SUMMARY ===")
+                self.log(f"Participating Succeeded Count: {passed_count}/{participating_count}")
+                self.log(f"Failed Devices List          : {failed_devices}")
+                self.log(f"Non-Participating Devices    : {non_participating_devices}")
+                self.log(f"=====================================\n")
+                self.attach_test_logs("Wi-Fi Disable Execution Logs")
                 raise AssertionError(f"Wi-Fi failed to disable on: {failed_devices} after {timeout_sec}s")
                 
-            print(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.log(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
 
     def validate_network_forgotten(self, os_type: str = "All Devices", timeout_sec: int = 90) -> bool:

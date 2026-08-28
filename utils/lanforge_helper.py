@@ -841,6 +841,7 @@ class LanforgeHelper:
         monitor_duration_sec = max(60, total_test_sec + 600)
         log_msg(f"[BACKEND] Starting continuous Throughput cross-connect discovery & transmission monitoring (up to {monitor_duration_sec}s until checkmark)...")
         poll_interval = 3
+        start_time = time.time()
 
         while time.time() - start_time < monitor_duration_sec:
             time.sleep(poll_interval)

@@ -1136,15 +1136,15 @@ class LanforgeHelper:
                 except Exception:
                     pass
 
-            # 1. Query Layer 3 CX (/cx/all) for QoS
-            if "qos" in tests_clean:
+            # 1. Query Layer 3 CX (/cx/all) for QoS and Multicast
+            if any(t in tests_clean for t in ["qos", "multicast"]):
                 try:
                     curr_l3 = cls.get_layer3_cross_connects()
                     for cx in curr_l3:
                         name = cx["name"]
                         if name.upper().startswith("UNKNOWN") or "unknown" in name.lower():
                             continue
-                        if name not in prev_l3_names or any(t in name.lower() for t in ["qos", "vo", "vi", "be", "bk"]):
+                        if name not in prev_l3_names or any(t in name.lower() for t in ["qos", "vo", "vi", "be", "bk", "mc", "multicast", "mcast", "multi"]):
                             pkts = cx["pkt_rx_a"] + cx["pkt_rx_b"]
                             bps = cx["bps_rx_a"] + cx["bps_rx_b"]
                             state = cx["state"]
@@ -1166,7 +1166,7 @@ class LanforgeHelper:
                         name = ep["name"]
                         if name.upper().startswith("UNKNOWN") or "unknown" in name.lower():
                             continue
-                        if name not in prev_endp_names:
+                        if name not in prev_endp_names or any(k in name.lower() for k in ["mc", "multicast", "mcast", "multi"]):
                             pkts = ep["rx_pkts"] + ep["tx_pkts"]
                             bytes_cnt = ep["rx_bytes"] + ep["tx_bytes"]
                             if name not in tracked_l3:

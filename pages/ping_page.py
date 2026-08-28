@@ -493,6 +493,22 @@ class PingPage(BasePage):
 
         self.run_test()
 
+        # Verify testroom entry & active run spinner within 30 seconds
+        print("[INFO] Waiting for 'Stop Test' / running spinner icon to confirm testroom entry...")
+        test_started = False
+        try:
+            stop_btn = self.page.locator("button:has-text('Stop Test'):visible, i.fa-spin:visible, i.spinner-border:visible")
+            stop_btn.first.wait_for(state="visible", timeout=30000)
+            test_started = True
+            print("[PASS] Testroom entered and test is actively running in WebUI.")
+        except Exception:
+            pass
+
+        assert test_started, (
+            f"UI Testroom Entry FAILED: 'Stop Test' / running spinner icon not found within 30s after clicking Run Test for '{instance_name}'. "
+            f"Selected devices were offline or test failed to start in WebUI."
+        )
+
         # Continuous Generic (Ping) backend cross-connect discovery & transmission monitoring
         selected_devs = self.get_selected_device_names()
         backend_ok = False
@@ -512,13 +528,6 @@ class PingPage(BasePage):
         # 2. Ensure WebUI DOM settlement & completion checkmark icon
         wait_timeout = (duration * 60) + 300
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
-
-        # 2. Validate charts/graphs (Fail fast if canvas/testroom not entered)
-        charts_ok = self.validate_charts(instance_name)
-        assert charts_ok, (
-            f"UI Validation FAILED: Realtime chart canvas not found for instance '{instance_name}'. "
-            f"Testroom was not entered because selected devices were offline or test failed to start."
-        )
 
         # 3. Validate logs & attach to page
         self.validate_logs(instance_name)

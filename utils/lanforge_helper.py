@@ -200,6 +200,9 @@ class LanforgeHelper:
                                 continue
                             if not name_val:
                                 name_val = str(combined.get("entity id", name))
+
+                            if name_val.upper().startswith("UNKNOWN") or "unknown" in name_val.lower():
+                                continue
                             
                             gen_list.append({
                                 "name": name_val,
@@ -1139,6 +1142,8 @@ class LanforgeHelper:
                     curr_l3 = cls.get_layer3_cross_connects()
                     for cx in curr_l3:
                         name = cx["name"]
+                        if name.upper().startswith("UNKNOWN") or "unknown" in name.lower():
+                            continue
                         if name not in prev_l3_names or any(t in name.lower() for t in ["qos", "vo", "vi", "be", "bk"]):
                             pkts = cx["pkt_rx_a"] + cx["pkt_rx_b"]
                             bps = cx["bps_rx_a"] + cx["bps_rx_b"]
@@ -1159,6 +1164,8 @@ class LanforgeHelper:
                     prev_endp_names = {e["name"] for e in prev_endps} if prev_endps else set()
                     for ep in curr_endps:
                         name = ep["name"]
+                        if name.upper().startswith("UNKNOWN") or "unknown" in name.lower():
+                            continue
                         if name not in prev_endp_names:
                             pkts = ep["rx_pkts"] + ep["tx_pkts"]
                             bytes_cnt = ep["rx_bytes"] + ep["tx_bytes"]
@@ -1176,6 +1183,8 @@ class LanforgeHelper:
                     curr_l4 = cls.get_layer4_endpoints()
                     for ep in curr_l4:
                         name = ep["name"]
+                        if name.upper().startswith("UNKNOWN") or "unknown" in name.lower():
+                            continue
                         if name not in prev_l4_names or any(t in name.lower() for t in ["ftp", "http", "dl", "ul"]):
                             bytes_cnt = ep["bytes_rd"] + ep["bytes_wr"]
                             urls_cnt = ep["total_urls"]
@@ -1195,6 +1204,8 @@ class LanforgeHelper:
                     curr_gen = cls.get_generic_cross_connects()
                     for ep in curr_gen:
                         name = ep["name"]
+                        if name.upper().startswith("UNKNOWN") or "unknown" in name.lower():
+                            continue
                         if name not in prev_gen_names or any(k in name.lower() for k in ["generic", "ping"]):
                             rx_pkts = ep["rx_pkts"]
                             tx_pkts = ep["tx_pkts"]

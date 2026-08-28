@@ -542,22 +542,18 @@ class InteropPage(BasePage):
                 dur_val = 1
 
         num_devices = len(test_cxs) if test_cxs else 1
-        total_duration_sec = num_devices * dur_val * 60
-        wait_before_check = max(10, total_duration_sec - 20)
+        # 1. Wait until spinner turns to check icon for final completion
+        print("[INFO] Waiting for final test completion icon in UI...")
+        wait_timeout = total_duration_sec + 300
+        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
-        print(f"[INFO] Waiting {wait_before_check}s before performing backend transmission verification (20 seconds before test completes)...")
-        self.page.wait_for_timeout(wait_before_check * 1000)
-
-        # 2. Verify sequential transmission
+        # 2. NOW perform backend sequential transmission verification
         backend_ok = False
+        summary = {}
         try:
             backend_ok, summary = LanforgeHelper.verify_sequential_transmission_at_end(test_cxs, prev_endps)
         except Exception as e:
             print(f"[WARNING] Exception during sequential transmission verification: {e}")
-
-        # 3. Wait until spinner turns to check icon for final completion
-        print("[INFO] Waiting for final test completion icon in UI...")
-        self.wait_for_test_completion(instance_name, timeout_sec=180)
 
         # 3. Validate charts/graphs
         self.page.wait_for_timeout(500)
@@ -571,7 +567,7 @@ class InteropPage(BasePage):
         self.page.wait_for_timeout(500)
         self.generate_and_verify_report(instance_name)
 
-        # 5. Copy & Preserve results directory before tab deletion
+        # 6. Copy & Preserve results directory before tab deletion
         self.page.wait_for_timeout(500)
         self.copy_and_preserve_results(instance_name)
 
@@ -591,6 +587,15 @@ class InteropPage(BasePage):
             pdf_p = getattr(self.page, "_pdf_report_path", None)
             if pdf_p:
                 AllureHelper.attach_file(pdf_p, name=f"LANforge Instance Report ({instance_name})")
+
+            if summary and isinstance(summary, dict):
+                md_table = f"### 📊 Interoperability Sequential Cross-Connect Validation Summary ({instance_name})\n\n"
+                md_table += f"| Cross-Connect Name | Start Bytes | End Bytes | Bytes Transmitted | Status |\n"
+                md_table += f"| :--- | :--- | :--- | :--- | :--- |\n"
+                for name, tracker in summary.items():
+                    res = "PASSED" if tracker.get("passed") else "FAILED"
+                    md_table += f"| `{name}` | `{tracker.get('baseline_bytes', 0)} B` | `{tracker.get('final_bytes', 0)} B` | `{tracker.get('bytes_sent', 0)} B` | `{res}` |\n"
+                AllureHelper.attach_markdown("Interoperability Validation Matrix", md_table)
 
             logs_p = getattr(self.page, "_test_logs", None)
             if not logs_p:

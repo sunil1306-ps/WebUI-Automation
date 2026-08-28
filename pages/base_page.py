@@ -130,11 +130,19 @@ class BasePage:
     def switch_to_test_tab(self, instance_name: str) -> bool:
         """Switch to the test instance tab for instance_name."""
         try:
-            tab = self.page.locator(f"button.tabsbutton[data-div='{instance_name}']")
-            if tab.count() > 0 and tab.first.is_visible():
-                tab.first.click(force=True)
-                self.page.wait_for_timeout(300)
-                return True
+            selectors = [
+                f"button.tabsbutton[data-div='{instance_name}']",
+                f"button[data-div='{instance_name}']",
+                f"[data-instance_name='{instance_name}']",
+                f"button.tabsbutton:has-text('{instance_name}')",
+                f"li:has-text('{instance_name}')"
+            ]
+            for sel in selectors:
+                tab = self.page.locator(sel)
+                if tab.count() > 0 and tab.first.is_visible():
+                    tab.first.click(force=True)
+                    self.page.wait_for_timeout(300)
+                    return True
         except Exception:
             pass
         return False

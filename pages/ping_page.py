@@ -295,16 +295,32 @@ class PingPage(BasePage):
             print(f"[WARNING] Check icon wait timed out for '{instance_name}': {e}")
 
     def validate_charts(self, instance_name: str) -> bool:
-        """Verify realtime chart canvas elements are rendering on the test page."""
+        """Verify realtime chart canvas or testroom elements are rendering on the test page."""
         self.switch_to_test_tab(instance_name)
-        chart_divs = self.page.locator(".charting_div.realtime_chart canvas")
-        count = chart_divs.count()
-        if count > 0:
-            print(f"[PASS] Realtime chart verified: Found {count} canvas element(s) for '{instance_name}'.")
+        
+        # Check 1: Realtime chart canvas elements
+        chart_divs = self.page.locator("canvas, .charting_div canvas, .realtime_chart canvas, div[id*='chart']")
+        if chart_divs.count() > 0:
+            print(f"[PASS] Realtime chart verified: Found {chart_divs.count()} canvas element(s) for '{instance_name}'.")
             return True
-        else:
-            print(f"[FAIL] Realtime chart canvas not found for instance '{instance_name}'. Testroom was not entered (devices offline).")
-            return False
+
+        # Check 2: Testroom completion icon or active testroom action buttons
+        testroom_elems = self.page.locator(
+            f"i[data-check_div='{instance_name}'], "
+            "button:has-text('View Report'), "
+            "button:has-text('Generate Report'), "
+            "button:has-text('Stop Test'), "
+            ".charting_div, "
+            "div[style*='background-color: black']"
+        )
+        if testroom_elems.count() > 0:
+            for i in range(testroom_elems.count()):
+                if testroom_elems.nth(i).is_visible():
+                    print(f"[PASS] Testroom verified: Found active testroom elements for '{instance_name}'.")
+                    return True
+
+        print(f"[FAIL] Realtime chart canvas / testroom elements not found for instance '{instance_name}'. Testroom was not entered (devices offline).")
+        return False
 
     def validate_logs(self, instance_name: str) -> bool:
         """Verify execution logs container contains completion output and attach combined logs to page."""

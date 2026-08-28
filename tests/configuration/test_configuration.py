@@ -110,7 +110,7 @@ class TestConfiguration:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("sec_cfg", Config.get_security_configs(), ids=lambda cfg: cfg["security"])
-    def test_configure_all(self, page, sec_cfg):
+    def test_configure_all_devices(self, page, sec_cfg):
         """
         Verify Wi-Fi configuration can be applied to all OS type devices at once across configured security profiles.
         """

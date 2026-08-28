@@ -153,29 +153,8 @@ class TestMixedTraffic:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("mt_cfg", Config.get_mixed_traffic_test_combinations(), ids=lambda c: c["label"])
-    def test_mixed_traffic_all(self, page, request, mt_cfg, extras=None):
-        """Verify Mixed Traffic performance across real devices running different supported OS types."""
-        mt_page = MixedTrafficPage(page)
-        instance_name = mt_page.execute_mixed_traffic_flow(
-            os_type="All Devices",
-            upstream_ip=Config.UPSTREAM,
-            exec_type=mt_cfg["exec_type"],
-            parallel_duration=mt_cfg["parallel_duration"],
-            tests_list=mt_cfg["tests_list"],
-            ping_params=mt_cfg["ping_params"],
-            qos_params=mt_cfg["qos_params"],
-            ftp_params=mt_cfg["ftp_params"],
-            http_params=mt_cfg["http_params"],
-            mc_params=mt_cfg["mc_params"],
-            request=request,
-        )
-        _attach_report_extras(page, extras)
-        print(f"[PASS] test_mixed_traffic_all [{mt_cfg['label']}] completed instance: {instance_name}")
-
-    @pytest.mark.p0
-    @pytest.mark.parametrize("mt_cfg", Config.get_mixed_traffic_test_combinations(), ids=lambda c: c["label"])
     def test_mixed_traffic_all_devices(self, page, request, mt_cfg, extras=None):
-        """Alias for test_mixed_traffic_all."""
+        """Verify Mixed Traffic performance across real devices running different supported OS types."""
         mt_page = MixedTrafficPage(page)
         instance_name = mt_page.execute_mixed_traffic_flow(
             os_type="All Devices",

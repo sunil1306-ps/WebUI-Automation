@@ -134,26 +134,8 @@ class TestQoS:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("qos_cfg", Config.get_qos_test_combinations(), ids=lambda c: c["label"])
-    def test_qos_all(self, page, request, qos_cfg, extras=None):
-        """Verify QoS performance across real devices running different supported OS types."""
-        qos_page = QosPage(page)
-        instance_name = qos_page.execute_qos_flow(
-            os_type="All Devices",
-            duration=qos_cfg["duration"],
-            traffic_type=qos_cfg["traffic_type"],
-            direction=qos_cfg["direction"],
-            rate=qos_cfg["rate"],
-            upstream_ip=Config.UPSTREAM,
-            tos_list=qos_cfg["tos_list"],
-            request=request,
-        )
-        _attach_report_extras(page, extras)
-        print(f"[PASS] test_qos_all [{qos_cfg['label']}] completed instance: {instance_name}")
-
-    @pytest.mark.p0
-    @pytest.mark.parametrize("qos_cfg", Config.get_qos_test_combinations(), ids=lambda c: c["label"])
     def test_qos_all_devices(self, page, request, qos_cfg, extras=None):
-        """Alias for test_qos_all."""
+        """Verify QoS performance across real devices running different supported OS types."""
         qos_page = QosPage(page)
         instance_name = qos_page.execute_qos_flow(
             os_type="All Devices",

@@ -142,28 +142,8 @@ class TestPortReset:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("pr_cfg", Config.get_port_reset_test_combinations(), ids=lambda c: c["label"])
-    def test_port_reset_all(self, page, request, pr_cfg, extras=None):
-        """Verify Port Reset behavior across real devices running different supported OS types."""
-        pr_page = PortResetPage(page)
-        instance_name = pr_page.execute_port_reset_flow(
-            os_type="All Devices",
-            upstream_ip=Config.UPSTREAM,
-            resets_count=pr_cfg["resets_count"],
-            reset_interval=pr_cfg["reset_interval"],
-            dut_name=pr_cfg["dut_name"],
-            releases_list=pr_cfg["releases_list"],
-            ssid=pr_cfg["ssid"],
-            security=pr_cfg["security"],
-            password=pr_cfg["password"],
-            request=request,
-        )
-        _attach_report_extras(page, extras)
-        print(f"[PASS] test_port_reset_all [{pr_cfg['label']}] completed instance: {instance_name}")
-
-    @pytest.mark.p0
-    @pytest.mark.parametrize("pr_cfg", Config.get_port_reset_test_combinations(), ids=lambda c: c["label"])
     def test_port_reset_all_devices(self, page, request, pr_cfg, extras=None):
-        """Alias for test_port_reset_all."""
+        """Verify Port Reset behavior across real devices running different supported OS types."""
         pr_page = PortResetPage(page)
         instance_name = pr_page.execute_port_reset_flow(
             os_type="All Devices",

@@ -126,24 +126,8 @@ class TestPing:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("ping_cfg", Config.get_ping_test_combinations(), ids=lambda c: c["label"])
-    def test_ping_all(self, page, request, ping_cfg, extras=None):
-        """Verify Ping latency and packet delivery across real devices running different supported OS types."""
-        ping_page = PingPage(page)
-        instance_name = ping_page.execute_ping_flow(
-            os_type="All Devices",
-            duration=ping_cfg["duration"],
-            delay_seconds=ping_cfg["delay_seconds"],
-            target_type=ping_cfg["target_type"],
-            target_value=ping_cfg["target_value"],
-            request=request,
-        )
-        _attach_report_extras(page, extras)
-        print(f"[PASS] test_ping_all [{ping_cfg['label']}] completed instance: {instance_name}")
-
-    @pytest.mark.p0
-    @pytest.mark.parametrize("ping_cfg", Config.get_ping_test_combinations(), ids=lambda c: c["label"])
     def test_ping_all_devices(self, page, request, ping_cfg, extras=None):
-        """Alias for test_ping_all."""
+        """Verify Ping latency and packet delivery across real devices running different supported OS types."""
         ping_page = PingPage(page)
         instance_name = ping_page.execute_ping_flow(
             os_type="All Devices",

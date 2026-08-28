@@ -130,25 +130,8 @@ class TestVideoStreaming:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_all(self, page, request, vs_cfg, extras=None):
-        """Verify Video Streaming performance across real devices running different supported OS types."""
-        vs_page = VideoStreamingPage(page)
-        instance_name = vs_page.execute_video_streaming_flow(
-            os_type="All Devices",
-            video_url=vs_cfg["video_url"],
-            media_source=vs_cfg["media_source"],
-            media_quality=vs_cfg["media_quality"],
-            duration=vs_cfg["duration"],
-            upstream_ip=Config.UPSTREAM,
-            request=request,
-        )
-        _attach_report_extras(page, extras)
-        print(f"[PASS] test_video_streaming_all [{vs_cfg['label']}] completed instance: {instance_name}")
-
-    @pytest.mark.p0
-    @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
     def test_video_streaming_all_devices(self, page, request, vs_cfg, extras=None):
-        """Alias for test_video_streaming_all."""
+        """Verify Video Streaming performance across real devices running different supported OS types."""
         vs_page = VideoStreamingPage(page)
         instance_name = vs_page.execute_video_streaming_flow(
             os_type="All Devices",

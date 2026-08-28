@@ -109,7 +109,7 @@ class TestThroughputPerClient:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("tp_cfg", Config.get_per_client_combinations(), ids=lambda c: c["label"])
-    def test_throughput_all(self, page, request, extras, tp_cfg):
+    def test_throughput_all_devices(self, page, request, extras, tp_cfg):
         tp_page = ThroughputPage(page)
         instance_name = tp_page.execute_throughput_flow(
             os_type="All Devices",
@@ -207,7 +207,7 @@ class TestThroughputIntended:
 
     @pytest.mark.p0
     @pytest.mark.parametrize("tp_cfg", Config.get_intended_combinations(), ids=lambda c: c["label"])
-    def test_throughput_all(self, page, request, extras, tp_cfg):
+    def test_throughput_all_devices(self, page, request, extras, tp_cfg):
         tp_page = ThroughputPage(page)
         instance_name = tp_page.execute_throughput_flow(
             os_type="All Devices",

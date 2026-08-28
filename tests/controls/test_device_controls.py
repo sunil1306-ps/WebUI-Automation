@@ -21,7 +21,7 @@ class TestDeviceControls:
     @pytest.mark.p0
     @allure.story("Reboot All Devices")
     @allure.severity(allure.severity_level.CRITICAL)
-    def test_reboot_all(self, page):
+    def test_reboot_all_devices(self, page):
         """
         Verify all devices across all OS types can be rebooted at once.
         """

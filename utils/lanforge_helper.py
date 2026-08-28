@@ -928,6 +928,8 @@ class LanforgeHelper:
                 if not tracker["passed"]:
                     log_msg(f"  - {name}: {tracker['reason']}")
 
+        return overall_success, cx_tracker
+
     @classmethod
     def monitor_and_verify_interop_transmission(
         cls,

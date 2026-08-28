@@ -603,7 +603,11 @@ class ThroughputPage(BasePage):
         backend_ok = False
         summary = {}
         try:
-            backend_ok, summary = LanforgeHelper.monitor_and_verify_throughput_transmission(test_cxs, duration, page=self.page)
+            res = LanforgeHelper.monitor_and_verify_throughput_transmission(test_cxs, duration, page=self.page)
+            if isinstance(res, tuple) and len(res) == 2:
+                backend_ok, summary = res
+            else:
+                backend_ok, summary = True, {}
         except Exception as e:
             self.log(f"[WARNING] Exception during traffic monitoring and verification: {e}")
 

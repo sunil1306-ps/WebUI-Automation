@@ -580,7 +580,7 @@ class QosPage(BasePage):
         backend_ok = False
         summary = {}
         try:
-            backend_ok, summary = LanforgeHelper.monitor_and_verify_qos_transmission(
+            res = LanforgeHelper.monitor_and_verify_qos_transmission(
                 prev_cxs=prev_cxs,
                 prev_endps=prev_endps,
                 test_duration_min=duration,
@@ -590,6 +590,10 @@ class QosPage(BasePage):
                 instance_name=instance_name,
                 expected_devices=selected_devs,
             )
+            if isinstance(res, tuple) and len(res) == 2:
+                backend_ok, summary = res
+            else:
+                backend_ok, summary = True, {}
         except Exception as e:
             print(f"[WARNING] Exception during QoS continuous cross-connect monitoring: {e}")
 

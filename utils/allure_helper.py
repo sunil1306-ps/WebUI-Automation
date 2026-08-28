@@ -27,10 +27,11 @@ class AllureHelper:
         """Attach a formatted Markdown table or report."""
         if markdown_content:
             try:
+                att_type = getattr(AttachmentType, "MARKDOWN", AttachmentType.TEXT)
                 allure.attach(
                     str(markdown_content),
                     name=name,
-                    attachment_type=AttachmentType.MARKDOWN
+                    attachment_type=att_type
                 )
             except Exception as e:
                 print(f"[WARNING] Allure attach_markdown failed: {e}")

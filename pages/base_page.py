@@ -143,12 +143,19 @@ class BasePage:
         """Returns names of devices selected on the testing page."""
         try:
             names = []
+            ignore_tokens = {
+                "VO", "VI", "BE", "BK", "TCP", "UDP", "DL", "UL", "BI", 
+                "CLEAR FORM", "RUN TEST", "STOP TEST", "DOWNLOAD", "UPLOAD",
+                "INTENDED", "PER-CLIENT", "PING", "QOS", "THROUGHPUT", "SELECT ALL", "ALL"
+            }
             selectors = [
+                "#mobiles_list .device_card.selected",
+                "#mobiles_list .mobile_card.selected",
+                "#mobiles_list div[data-device_name].selected",
+                "#mobiles_list tr.selected_device",
+                "#mobiles_list label:has(input[type='checkbox']:checked)",
                 ".device_card.selected",
-                ".mobile_card.selected",
-                "div[data-device_name].selected",
-                "tr.selected_device",
-                "label:has(input[type='checkbox']:checked)"
+                ".mobile_card.selected"
             ]
             for sel in selectors:
                 elems = self.page.locator(sel)
@@ -156,7 +163,9 @@ class BasePage:
                     txt = elems.nth(i).inner_text().strip()
                     if txt:
                         clean_name = txt.split('\n')[0].strip()
-                        if clean_name and clean_name not in names:
+                        if clean_name.upper() in ignore_tokens:
+                            continue
+                        if len(clean_name) > 1 and clean_name not in names:
                             names.append(clean_name)
             return names
         except Exception:

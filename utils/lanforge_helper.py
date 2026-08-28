@@ -324,18 +324,22 @@ class LanforgeHelper:
 
         # Audit expected devices against tracked Generic (Ping) cross-connects
         if expected_devices and isinstance(expected_devices, list):
+            ignore_set = {"VO", "VI", "BE", "BK", "TCP", "UDP", "DL", "UL", "BI", "CLEAR FORM", "RUN TEST", "STOP TEST", "DOWNLOAD", "UPLOAD", "ALL", "SELECT ALL"}
             found_names = [name.lower() for name in tracked_cxs.keys()]
             for exp in expected_devices:
-                clean_exp = str(exp).lower().replace(" ", "").replace("_", "").replace("-", "")
+                exp_str = str(exp).strip()
+                if exp_str.upper() in ignore_set:
+                    continue
+                clean_exp = exp_str.lower().replace(" ", "").replace("_", "").replace("-", "")
                 if clean_exp and not any(clean_exp in name for name in found_names):
-                    dummy_name = f"OFFLINE_DEVICE_{exp}"
-                    print(f"[BACKEND][WARNING] Expected device '{exp}' went offline — no Ping cross-connect created in LANforge.")
+                    dummy_name = f"OFFLINE_DEVICE_{exp_str}"
+                    print(f"[BACKEND][WARNING] Expected device '{exp_str}' went offline — no Ping cross-connect created in LANforge.")
                     tracked_cxs[dummy_name] = {
                         "states": {"NO-CX / OFFLINE"},
                         "pkts_history": [0],
                         "bps_history": [0],
                         "passed": False,
-                        "reason": f"Device '{exp}' went offline — cross-connect was not created in LANforge"
+                        "reason": f"Device '{exp_str}' went offline — cross-connect was not created in LANforge"
                     }
 
         overall_success = True
@@ -496,12 +500,16 @@ class LanforgeHelper:
 
         # Audit expected devices against matching cross-connects
         if expected_devices and isinstance(expected_devices, list):
+            ignore_set = {"VO", "VI", "BE", "BK", "TCP", "UDP", "DL", "UL", "BI", "CLEAR FORM", "RUN TEST", "STOP TEST", "DOWNLOAD", "UPLOAD", "ALL", "SELECT ALL"}
             found_names = [cx["name"].lower() for cx in matching]
             for exp in expected_devices:
-                clean_exp = str(exp).lower().replace(" ", "").replace("_", "").replace("-", "")
+                exp_str = str(exp).strip()
+                if exp_str.upper() in ignore_set:
+                    continue
+                clean_exp = exp_str.lower().replace(" ", "").replace("_", "").replace("-", "")
                 if clean_exp and not any(clean_exp in name for name in found_names):
-                    dummy_name = f"OFFLINE_DEVICE_{exp}"
-                    print(f"[BACKEND][WARNING] Expected device '{exp}' went offline — no cross-connect created in LANforge.")
+                    dummy_name = f"OFFLINE_DEVICE_{exp_str}"
+                    print(f"[BACKEND][WARNING] Expected device '{exp_str}' went offline — no cross-connect created in LANforge.")
                     matching.append({
                         "name": dummy_name,
                         "state": "NO-CX / OFFLINE",
@@ -629,18 +637,22 @@ class LanforgeHelper:
 
         # Audit expected devices against tracked QoS cross-connects
         if expected_devices and isinstance(expected_devices, list):
+            ignore_set = {"VO", "VI", "BE", "BK", "TCP", "UDP", "DL", "UL", "BI", "CLEAR FORM", "RUN TEST", "STOP TEST", "DOWNLOAD", "UPLOAD", "ALL", "SELECT ALL"}
             found_names = [name.lower() for name in tracked_cxs.keys()]
             for exp in expected_devices:
-                clean_exp = str(exp).lower().replace(" ", "").replace("_", "").replace("-", "")
+                exp_str = str(exp).strip()
+                if exp_str.upper() in ignore_set:
+                    continue
+                clean_exp = exp_str.lower().replace(" ", "").replace("_", "").replace("-", "")
                 if clean_exp and not any(clean_exp in name for name in found_names):
-                    dummy_name = f"OFFLINE_DEVICE_{exp}"
-                    print(f"[BACKEND][WARNING] Expected device '{exp}' went offline — no QoS cross-connects created in LANforge.")
+                    dummy_name = f"OFFLINE_DEVICE_{exp_str}"
+                    print(f"[BACKEND][WARNING] Expected device '{exp_str}' went offline — no QoS cross-connects created in LANforge.")
                     tracked_cxs[dummy_name] = {
                         "states": {"NO-CX / OFFLINE"},
                         "pkts_history": [0],
                         "bps_history": [0],
                         "passed": False,
-                        "reason": f"Device '{exp}' went offline — cross-connect was not created in LANforge"
+                        "reason": f"Device '{exp_str}' went offline — cross-connect was not created in LANforge"
                     }
 
         # Perform final verification for all tracked cross-connects
@@ -1020,19 +1032,23 @@ class LanforgeHelper:
 
         # Audit expected devices
         if expected_devices and isinstance(expected_devices, list):
+            ignore_set = {"VO", "VI", "BE", "BK", "TCP", "UDP", "DL", "UL", "BI", "CLEAR FORM", "RUN TEST", "STOP TEST", "DOWNLOAD", "UPLOAD", "ALL", "SELECT ALL"}
             found_names = [name.lower() for name in tracked_cxs.keys()]
             for exp in expected_devices:
-                clean_exp = str(exp).lower().replace(" ", "").replace("_", "").replace("-", "")
+                exp_str = str(exp).strip()
+                if exp_str.upper() in ignore_set:
+                    continue
+                clean_exp = exp_str.lower().replace(" ", "").replace("_", "").replace("-", "")
                 if clean_exp and not any(clean_exp in name for name in found_names):
-                    dummy_name = f"OFFLINE_DEVICE_{exp}"
-                    print(f"[BACKEND][WARNING] Expected device '{exp}' went offline — no Interop cross-connect created in LANforge.")
+                    dummy_name = f"OFFLINE_DEVICE_{exp_str}"
+                    print(f"[BACKEND][WARNING] Expected device '{exp_str}' went offline — no Interop cross-connect created in LANforge.")
                     tracked_cxs[dummy_name] = {
                         "states": {"NO-CX / OFFLINE"},
                         "pkts_history": [0],
                         "bytes_history": [0],
                         "bps_history": [0],
                         "passed": False,
-                        "reason": f"Device '{exp}' went offline — cross-connect was not created in LANforge"
+                        "reason": f"Device '{exp_str}' went offline — cross-connect was not created in LANforge"
                     }
 
         overall_success = True

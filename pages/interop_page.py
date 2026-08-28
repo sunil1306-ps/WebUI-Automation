@@ -542,6 +542,7 @@ class InteropPage(BasePage):
                 dur_val = 1
 
         num_devices = len(test_cxs) if test_cxs else 1
+        total_duration_sec = num_devices * dur_val * 60
         # 1. Wait until spinner turns to check icon for final completion
         print("[INFO] Waiting for final test completion icon in UI...")
         wait_timeout = total_duration_sec + 300

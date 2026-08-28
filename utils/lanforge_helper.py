@@ -226,6 +226,7 @@ class LanforgeHelper:
         test_duration_min: int,
         page = None,
         instance_name: str = None,
+        expected_devices: list = None,
     ) -> tuple:
         """
         Monitors LANforge Generic (Ping) cross-connect creation and active transmission continuously throughout the test run.
@@ -320,6 +321,22 @@ class LanforgeHelper:
         endp_map = {}
         for ep in final_endps:
             endp_map[ep["name"]] = ep["rx_pkts"] + ep["tx_pkts"]
+
+        # Audit expected devices against tracked Generic (Ping) cross-connects
+        if expected_devices and isinstance(expected_devices, list):
+            found_names = [name.lower() for name in tracked_cxs.keys()]
+            for exp in expected_devices:
+                clean_exp = str(exp).lower().replace(" ", "").replace("_", "").replace("-", "")
+                if clean_exp and not any(clean_exp in name for name in found_names):
+                    dummy_name = f"OFFLINE_DEVICE_{exp}"
+                    print(f"[BACKEND][WARNING] Expected device '{exp}' went offline — no Ping cross-connect created in LANforge.")
+                    tracked_cxs[dummy_name] = {
+                        "states": {"NO-CX / OFFLINE"},
+                        "pkts_history": [0],
+                        "bps_history": [0],
+                        "passed": False,
+                        "reason": f"Device '{exp}' went offline — cross-connect was not created in LANforge"
+                    }
 
         overall_success = True
         print("\n" + "="*90)
@@ -432,10 +449,11 @@ class LanforgeHelper:
         return cx_list
 
     @classmethod
-    def identify_test_cxs(cls, prev_cxs: list, traffic_type: str = "tcp", direction: str = "dl", timeout_sec: int = 15) -> list:
+    def identify_test_cxs(cls, prev_cxs: list, traffic_type: str = "tcp", direction: str = "dl", timeout_sec: int = 15, expected_devices: list = None) -> list:
         """
         Identify the newly created cross-connects for this test by comparing against prev_cxs.
         Polls for up to timeout_sec to allow LANforge time to create the cross-connects.
+        If expected_devices is provided, injects dummy offline CX entries for any missing expected devices.
         """
         prev_names = {cx["name"] for cx in prev_cxs} if prev_cxs else set()
         match_suffix = f"_{traffic_type.lower()}_{direction.lower()}"
@@ -457,30 +475,43 @@ class LanforgeHelper:
             ]
             
             if matching:
-                print(f"[BACKEND] Identified {len(matching)} new test cross-connects.")
-                return matching
+                break
                 
             if candidates:
-                print(f"[BACKEND] Identified {len(candidates)} new candidate cross-connects.")
-                return candidates
+                matching = candidates
+                break
 
             if time.time() - start_time >= timeout_sec:
                 break
             time.sleep(2)
 
-        # Fallback if names were reused or created before baseline
-        current_cxs = cls.get_layer3_cross_connects()
-        matching_current = [
-            cx for cx in current_cxs
-            if match_suffix in cx["name"].lower()
-            or "qos" in cx["name"].lower()
-            or any(token in cx["name"].lower() for token in qos_tokens)
-        ]
-        if matching_current:
-            print(f"[BACKEND] Matched {len(matching_current)} existing/reused cross-connects.")
-            return matching_current
+        if not matching:
+            current_cxs = cls.get_layer3_cross_connects()
+            matching = [
+                cx for cx in current_cxs
+                if match_suffix in cx["name"].lower()
+                or "qos" in cx["name"].lower()
+                or any(token in cx["name"].lower() for token in qos_tokens)
+            ]
 
-        return current_cxs
+        # Audit expected devices against matching cross-connects
+        if expected_devices and isinstance(expected_devices, list):
+            found_names = [cx["name"].lower() for cx in matching]
+            for exp in expected_devices:
+                clean_exp = str(exp).lower().replace(" ", "").replace("_", "").replace("-", "")
+                if clean_exp and not any(clean_exp in name for name in found_names):
+                    dummy_name = f"OFFLINE_DEVICE_{exp}"
+                    print(f"[BACKEND][WARNING] Expected device '{exp}' went offline — no cross-connect created in LANforge.")
+                    matching.append({
+                        "name": dummy_name,
+                        "state": "NO-CX / OFFLINE",
+                        "pkt_rx_a": 0,
+                        "pkt_rx_b": 0,
+                        "bps_rx_a": 0,
+                        "bps_rx_b": 0
+                    })
+
+        return matching
 
     @classmethod
     def monitor_and_verify_qos_transmission(
@@ -492,6 +523,7 @@ class LanforgeHelper:
         direction: str = "dl",
         page = None,
         instance_name: str = None,
+        expected_devices: list = None,
     ) -> tuple:
         """
         Monitors LANforge cross-connect creation and active transmission continuously throughout the test run.
@@ -594,6 +626,22 @@ class LanforgeHelper:
         endp_map = {}
         for ep in final_endps:
             endp_map[ep["name"]] = ep["rx_pkts"] + ep["tx_pkts"]
+
+        # Audit expected devices against tracked QoS cross-connects
+        if expected_devices and isinstance(expected_devices, list):
+            found_names = [name.lower() for name in tracked_cxs.keys()]
+            for exp in expected_devices:
+                clean_exp = str(exp).lower().replace(" ", "").replace("_", "").replace("-", "")
+                if clean_exp and not any(clean_exp in name for name in found_names):
+                    dummy_name = f"OFFLINE_DEVICE_{exp}"
+                    print(f"[BACKEND][WARNING] Expected device '{exp}' went offline — no QoS cross-connects created in LANforge.")
+                    tracked_cxs[dummy_name] = {
+                        "states": {"NO-CX / OFFLINE"},
+                        "pkts_history": [0],
+                        "bps_history": [0],
+                        "passed": False,
+                        "reason": f"Device '{exp}' went offline — cross-connect was not created in LANforge"
+                    }
 
         # Perform final verification for all tracked cross-connects
         overall_success = True

@@ -274,13 +274,14 @@ class RealBrowserPage(BasePage):
 
     def validate_charts(self, instance_name: str) -> bool:
         """Verify realtime chart canvas elements are rendering on the test page."""
+        self.switch_to_test_tab(instance_name)
         chart_divs = self.page.locator(".charting_div.realtime_chart canvas")
         count = chart_divs.count()
         if count > 0:
             print(f"[PASS] Realtime chart verified: Found {count} canvas element(s) for '{instance_name}'.")
             return True
         else:
-            print(f"[WARNING] Realtime chart canvas not found for instance '{instance_name}'.")
+            print(f"[FAIL] Realtime chart canvas not found for instance '{instance_name}'. Testroom was not entered (devices offline).")
             return False
 
     def validate_logs(self, instance_name: str) -> bool:
@@ -518,9 +519,13 @@ class RealBrowserPage(BasePage):
         wait_timeout = (duration * 60) + 300
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
-        # 5. Validate charts/graphs
+        # 5. Validate charts/graphs (Fail fast if canvas/testroom not entered)
         self.page.wait_for_timeout(500)
-        self.validate_charts(instance_name)
+        charts_ok = self.validate_charts(instance_name)
+        assert charts_ok, (
+            f"UI Validation FAILED: Realtime chart canvas not found for instance '{instance_name}'. "
+            f"Testroom was not entered because selected devices were offline or test failed to start."
+        )
 
         # 6. Validate logs & attach to page
         self.page.wait_for_timeout(500)

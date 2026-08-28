@@ -126,3 +126,38 @@ class BasePage:
                     pass
         except Exception:
             pass
+
+    def switch_to_test_tab(self, instance_name: str) -> bool:
+        """Switch to the test instance tab for instance_name."""
+        try:
+            tab = self.page.locator(f"button.tabsbutton[data-div='{instance_name}']")
+            if tab.count() > 0 and tab.first.is_visible():
+                tab.first.click(force=True)
+                self.page.wait_for_timeout(300)
+                return True
+        except Exception:
+            pass
+        return False
+
+    def get_selected_device_names(self) -> list:
+        """Returns names of devices selected on the testing page."""
+        try:
+            names = []
+            selectors = [
+                ".device_card.selected",
+                ".mobile_card.selected",
+                "div[data-device_name].selected",
+                "tr.selected_device",
+                "label:has(input[type='checkbox']:checked)"
+            ]
+            for sel in selectors:
+                elems = self.page.locator(sel)
+                for i in range(elems.count()):
+                    txt = elems.nth(i).inner_text().strip()
+                    if txt:
+                        clean_name = txt.split('\n')[0].strip()
+                        if clean_name and clean_name not in names:
+                            names.append(clean_name)
+            return names
+        except Exception:
+            return []

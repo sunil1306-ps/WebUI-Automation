@@ -347,13 +347,14 @@ class QosPage(BasePage):
 
     def validate_charts(self, instance_name: str) -> bool:
         """Verify realtime chart canvas elements are rendering on the test page."""
+        self.switch_to_test_tab(instance_name)
         chart_divs = self.page.locator(".charting_div.realtime_chart canvas")
         count = chart_divs.count()
         if count > 0:
             print(f"[PASS] Realtime chart verified: Found {count} canvas element(s) for '{instance_name}'.")
             return True
         else:
-            print(f"[WARNING] Realtime chart canvas not found for instance '{instance_name}'.")
+            print(f"[FAIL] Realtime chart canvas not found for instance '{instance_name}'. Testroom was not entered (devices offline).")
             return False
 
     def validate_logs(self, instance_name: str) -> bool:
@@ -559,7 +560,7 @@ class QosPage(BasePage):
         except Exception as e:
             print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
 
-        # 1. Continuous QoS backend cross-connect discovery & live monitoring throughout test run
+        selected_devs = self.get_selected_device_names()
         backend_ok = False
         summary = {}
         try:
@@ -571,6 +572,7 @@ class QosPage(BasePage):
                 direction=direction,
                 page=self.page,
                 instance_name=instance_name,
+                expected_devices=selected_devs,
             )
         except Exception as e:
             print(f"[WARNING] Exception during QoS continuous cross-connect monitoring: {e}")
@@ -580,9 +582,13 @@ class QosPage(BasePage):
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         try:
-            # 4. Validate charts/graphs
+            # 4. Validate charts/graphs (Fail fast if canvas/testroom not entered)
             self.page.wait_for_timeout(500)
-            self.validate_charts(instance_name)
+            charts_ok = self.validate_charts(instance_name)
+            assert charts_ok, (
+                f"UI Validation FAILED: Realtime chart canvas not found for instance '{instance_name}'. "
+                f"Testroom was not entered because selected devices were offline or test failed to start."
+            )
 
             # 5. Validate logs & attach to page
             self.page.wait_for_timeout(500)

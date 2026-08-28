@@ -915,7 +915,163 @@ class LanforgeHelper:
                 if not tracker["passed"]:
                     log_msg(f"  - {name}: {tracker['reason']}")
 
-        return overall_success, cx_tracker
+    @classmethod
+    def monitor_and_verify_interop_transmission(
+        cls,
+        prev_cxs: list,
+        prev_endps: list,
+        test_duration_min: int,
+        traffic_type: str = "tcp",
+        direction: str = "dl",
+        page = None,
+        instance_name: str = None,
+        expected_devices: list = None,
+    ) -> tuple:
+        """
+        Monitors Interoperability sequential cross-connect creation and live traffic transmission.
+        Polls LANforge /cx/all and /endp/ continuously every 3 seconds to capture peak packet and byte
+        counters for each device before LANforge automatically tears down completed sub-test cross-connects.
+        Exits immediately when WebUI completion checkmark icon appears.
+        """
+        prev_names = {cx["name"] for cx in prev_cxs} if prev_cxs else set()
+        match_suffix = f"_{traffic_type.lower()}_{direction.lower()}"
+        
+        try:
+            dur_val = int(test_duration_min)
+        except (ValueError, TypeError):
+            try:
+                dur_val = int(float(test_duration_min))
+            except (ValueError, TypeError):
+                dur_val = 1
+
+        num_devs = len(expected_devices) if expected_devices else 1
+        total_test_sec = dur_val * 60 * num_devs
+        monitor_duration_sec = max(60, total_test_sec + 600)
+        print(f"[BACKEND] Starting continuous Interoperability cross-connect monitoring (up to {monitor_duration_sec}s until checkmark)...")
+
+        tracked_cxs = {}  # cx_name -> tracker dict
+        start_time = time.time()
+        poll_interval = 3
+
+        while time.time() - start_time < monitor_duration_sec:
+            time.sleep(poll_interval)
+            elapsed = int(time.time() - start_time)
+
+            if page:
+                try:
+                    js_check = """() => {
+                        const icons = document.querySelectorAll('i[data-check_div]');
+                        for (let icon of icons) {
+                            const style = getComputedStyle(icon);
+                            if (style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0") return true;
+                        }
+                        return false;
+                    }"""
+                    if page.evaluate(js_check):
+                        print(f"[BACKEND] UI test completion checkmark icon detected. Exiting Interop monitoring loop after {elapsed}s.")
+                        break
+                except Exception:
+                    pass
+
+            curr_cxs = cls.get_layer3_cross_connects()
+            curr_endps = cls.get_endpoint_stats()
+            
+            endp_map = {ep["name"]: ep for ep in curr_endps} if curr_endps else {}
+
+            for cx in curr_cxs:
+                name = cx["name"]
+                if name in prev_names:
+                    continue
+                if match_suffix not in name.lower() and "interop" not in name.lower():
+                    continue
+
+                pkts = cx["pkt_rx_a"] + cx["pkt_rx_b"]
+                bps = cx["bps_rx_a"] + cx["bps_rx_b"]
+                bytes_count = cx.get("bytes_rx_a", 0) + cx.get("bytes_rx_b", 0)
+                state = cx["state"]
+
+                # Fallback to endpoint stats if cx bytes are 0
+                ep_a_name = f"{name}-A"
+                ep_b_name = f"{name}-B"
+                if ep_a_name in endp_map or ep_b_name in endp_map:
+                    ep_a = endp_map.get(ep_a_name, {})
+                    ep_b = endp_map.get(ep_b_name, {})
+                    ep_bytes = (ep_a.get("rx_bytes", 0) + ep_a.get("tx_bytes", 0) +
+                                ep_b.get("rx_bytes", 0) + ep_b.get("tx_bytes", 0))
+                    ep_pkts = (ep_a.get("rx_pkts", 0) + ep_a.get("tx_pkts", 0) +
+                               ep_b.get("rx_pkts", 0) + ep_b.get("tx_pkts", 0))
+                    bytes_count = max(bytes_count, ep_bytes)
+                    pkts = max(pkts, ep_pkts)
+
+                if name not in tracked_cxs:
+                    tracked_cxs[name] = {
+                        "states": {state},
+                        "pkts_history": [pkts],
+                        "bytes_history": [bytes_count],
+                        "bps_history": [bps],
+                        "passed": False,
+                        "reason": ""
+                    }
+                else:
+                    tracked_cxs[name]["states"].add(state)
+                    tracked_cxs[name]["pkts_history"].append(pkts)
+                    tracked_cxs[name]["bytes_history"].append(bytes_count)
+                    tracked_cxs[name]["bps_history"].append(bps)
+
+        # Audit expected devices
+        if expected_devices and isinstance(expected_devices, list):
+            found_names = [name.lower() for name in tracked_cxs.keys()]
+            for exp in expected_devices:
+                clean_exp = str(exp).lower().replace(" ", "").replace("_", "").replace("-", "")
+                if clean_exp and not any(clean_exp in name for name in found_names):
+                    dummy_name = f"OFFLINE_DEVICE_{exp}"
+                    print(f"[BACKEND][WARNING] Expected device '{exp}' went offline — no Interop cross-connect created in LANforge.")
+                    tracked_cxs[dummy_name] = {
+                        "states": {"NO-CX / OFFLINE"},
+                        "pkts_history": [0],
+                        "bytes_history": [0],
+                        "bps_history": [0],
+                        "passed": False,
+                        "reason": f"Device '{exp}' went offline — cross-connect was not created in LANforge"
+                    }
+
+        overall_success = True
+        print("\n" + "="*90)
+        print("          FINAL INTEROPERABILITY BACKEND CROSS-CONNECT VALIDATION REPORT")
+        print("-"*90)
+        print(f"{'Cross-Connect Name':<40} | {'States Observed':<15} | {'Bytes Sent':<12} | {'Pkts Sent':<10} | {'Status':<8}")
+        print("-"*90)
+
+        for name, tracker in tracked_cxs.items():
+            states = tracker["states"]
+            pkts = tracker["pkts_history"]
+            bytes_list = tracker["bytes_history"]
+            bps = tracker["bps_history"]
+
+            peak_pkts = max(pkts) if pkts else 0
+            peak_bytes = max(bytes_list) if bytes_list else 0
+            has_actual_traffic = (peak_pkts > 0) or (peak_bytes > 0) or any(b > 0 for b in bps)
+
+            if "OFFLINE" in "".join(states):
+                tracker["passed"] = False
+                tracker["reason"] = "Device offline — cross-connect not created"
+                overall_success = False
+            elif not has_actual_traffic:
+                tracker["passed"] = False
+                tracker["reason"] = "Cross-connect created but 0 bytes and 0 packets transmitted"
+                overall_success = False
+            else:
+                tracker["passed"] = True
+                tracker["reason"] = f"Active traffic verified ({peak_bytes} bytes / {peak_pkts} pkts)"
+
+            tracker["bytes_sent"] = peak_bytes
+            tracker["pkts_sent"] = peak_pkts
+
+            status_str = "PASSED" if tracker["passed"] else "FAILED"
+            states_str = ", ".join(list(states))
+            print(f"{name:<40} | {states_str:<15} | {peak_bytes:<12} | {peak_pkts:<10} | {status_str:<8}")
+
+        return overall_success, tracked_cxs
 
     @classmethod
     def verify_sequential_transmission_at_end(cls, test_cxs: list, prev_endps: list, prev_cxs: list = None, traffic_type: str = "tcp", direction: str = "dl") -> tuple:

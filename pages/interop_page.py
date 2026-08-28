@@ -524,39 +524,28 @@ class InteropPage(BasePage):
         except Exception as e:
             print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
 
-        # Identify newly created cross-connects for this test instance
+        # Live continuous Interoperability cross-connect monitoring & peak traffic capture
         selected_devs = self.get_selected_device_names()
-        test_cxs = []
-        try:
-            test_cxs = LanforgeHelper.identify_test_cxs(prev_cxs, traffic_type, direction, expected_devices=selected_devs)
-            print(f"[BACKEND] Identified test cross-connects: {[cx['name'] for cx in test_cxs]}")
-        except Exception as e:
-            print(f"[WARNING] Failed to identify test cross-connects: {e}")
-
-        # 1. Wait until 20 seconds before test completion to perform sequential cross-connect verification
-        # In sequential runs, wait duration scales with the number of devices
-        try:
-            dur_val = int(duration)
-        except ValueError:
-            try:
-                dur_val = int(float(duration))
-            except ValueError:
-                dur_val = 1
-
-        num_devices = len(test_cxs) if test_cxs else 1
-        total_duration_sec = num_devices * dur_val * 60
-        # 1. Wait until spinner turns to check icon for final completion
-        print("[INFO] Waiting for final test completion icon in UI...")
-        wait_timeout = total_duration_sec + 300
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
-
-        # 2. NOW perform backend sequential transmission verification
         backend_ok = False
         summary = {}
         try:
-            backend_ok, summary = LanforgeHelper.verify_sequential_transmission_at_end(test_cxs, prev_endps)
+            backend_ok, summary = LanforgeHelper.monitor_and_verify_interop_transmission(
+                prev_cxs=prev_cxs,
+                prev_endps=prev_endps,
+                test_duration_min=duration,
+                traffic_type=traffic_type,
+                direction=direction,
+                page=self.page,
+                instance_name=instance_name,
+                expected_devices=selected_devs,
+            )
         except Exception as e:
-            print(f"[WARNING] Exception during sequential transmission verification: {e}")
+            print(f"[WARNING] Exception during Interop continuous cross-connect monitoring: {e}")
+
+        # 2. Ensure WebUI DOM settlement & completion checkmark icon
+        num_devices = len(selected_devs) if selected_devs else 1
+        wait_timeout = (num_devices * duration * 60) + 300
+        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         # 3. Validate charts/graphs (Fail fast if canvas/testroom not entered)
         self.page.wait_for_timeout(500)
@@ -596,12 +585,13 @@ class InteropPage(BasePage):
                 AllureHelper.attach_file(pdf_p, name=f"LANforge Instance Report ({instance_name})")
 
             if summary and isinstance(summary, dict):
-                md_table = f"### 📊 Interoperability Sequential Cross-Connect Validation Summary ({instance_name})\n\n"
-                md_table += f"| Cross-Connect Name | Start Bytes | End Bytes | Bytes Transmitted | Status |\n"
+                md_table = f"### 📊 Interoperability Cross-Connect Validation Summary ({instance_name})\n\n"
+                md_table += f"| Cross-Connect Name | States Observed | Bytes Transmitted | Packets Transmitted | Status |\n"
                 md_table += f"| :--- | :--- | :--- | :--- | :--- |\n"
                 for name, tracker in summary.items():
                     res = "PASSED" if tracker.get("passed") else "FAILED"
-                    md_table += f"| `{name}` | `{tracker.get('baseline_bytes', 0)} B` | `{tracker.get('final_bytes', 0)} B` | `{tracker.get('bytes_sent', 0)} B` | `{res}` |\n"
+                    states_str = ", ".join(list(tracker.get("states", [])))
+                    md_table += f"| `{name}` | `{states_str}` | `{tracker.get('bytes_sent', 0)} B` | `{tracker.get('pkts_sent', 0)} pkts` | `{res}` |\n"
                 AllureHelper.attach_markdown("Interoperability Validation Matrix", md_table)
 
             logs_p = getattr(self.page, "_test_logs", None)

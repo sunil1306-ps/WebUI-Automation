@@ -477,11 +477,7 @@ class PingPage(BasePage):
         self.run_test()
 
         # Continuous Generic (Ping) backend cross-connect discovery & transmission monitoring
-        # 1. Wait until spinner turns to check icon
-        wait_timeout = (duration * 60) + 300  # duration + 5 minutes setup buffer
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
-
-        # 2. NOW perform backend transmission verification (After test completes in WebUI)
+        # 1. Continuous Generic (Ping) backend cross-connect discovery & live monitoring throughout test run
         backend_ok = False
         summary = {}
         try:
@@ -494,6 +490,10 @@ class PingPage(BasePage):
             )
         except Exception as e:
             print(f"[WARNING] Exception during Generic continuous cross-connect monitoring: {e}")
+
+        # 2. Ensure WebUI DOM settlement & completion checkmark icon
+        wait_timeout = (duration * 60) + 300
+        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         # 2. Validate charts/graphs
         self.validate_charts(instance_name)

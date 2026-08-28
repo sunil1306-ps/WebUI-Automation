@@ -697,11 +697,7 @@ class MixedTrafficPage(BasePage):
             if run_duration_min == 0:
                 run_duration_min = 1
 
-        # 1. Wait until WebUI checkmark icon appears (All sub-tests completed)
-        wait_timeout = (run_duration_min * 60) + 600  # duration + 10 minutes setup/execution buffer
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
-
-        # 2. NOW perform backend transmission verification (After test completes in WebUI)
+        # 1. Continuous Mixed Traffic backend cross-connect discovery & live monitoring throughout test run
         backend_ok = False
         summary = {}
         try:
@@ -718,6 +714,10 @@ class MixedTrafficPage(BasePage):
             )
         except Exception as e:
             print(f"[WARNING] Exception during Mixed Traffic continuous cross-connect monitoring: {e}")
+
+        # 2. Ensure WebUI DOM settlement & completion checkmark icon
+        wait_timeout = (run_duration_min * 60) + 300
+        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         # Validate & Save reports
         self.validate_charts(instance_name)

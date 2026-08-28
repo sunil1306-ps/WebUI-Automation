@@ -559,12 +559,7 @@ class QosPage(BasePage):
         except Exception as e:
             print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
 
-        # 1. Wait until spinner turns to check icon for final completion
-        print("[INFO] Waiting for final test completion icon in UI...")
-        wait_timeout = (duration * 60) + 300
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
-
-        # 2. NOW perform backend transmission verification (After test completes in WebUI)
+        # 1. Continuous QoS backend cross-connect discovery & live monitoring throughout test run
         backend_ok = False
         summary = {}
         try:
@@ -579,6 +574,10 @@ class QosPage(BasePage):
             )
         except Exception as e:
             print(f"[WARNING] Exception during QoS continuous cross-connect monitoring: {e}")
+
+        # 2. Ensure WebUI DOM settlement & completion checkmark icon
+        wait_timeout = (duration * 60) + 300
+        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         try:
             # 4. Validate charts/graphs

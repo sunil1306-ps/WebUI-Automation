@@ -506,18 +506,17 @@ class RealBrowserPage(BasePage):
         except Exception as e:
             print(f"[WARNING] Failed to identify test L4 endpoints: {e}")
 
-        # 1. Wait until spinner turns to check icon for final completion
-        print("[INFO] Waiting for final test completion icon in UI...")
-        wait_timeout = (duration * 60) + 300
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
-
-        # 2. NOW verify sequential/active transmission of Layer 4 endpoints (After test completes in WebUI)
+        # 1. Verify sequential/active transmission of Layer 4 endpoints
         backend_ok = False
         summary = {}
         try:
             backend_ok, summary = LanforgeHelper.verify_l4_transmission_at_end(test_l4_eps, prev_l4)
         except Exception as e:
             print(f"[WARNING] Exception during L4 transmission verification: {e}")
+
+        # 2. Ensure WebUI DOM settlement & completion checkmark icon
+        wait_timeout = (duration * 60) + 300
+        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         # 5. Validate charts/graphs
         self.page.wait_for_timeout(500)

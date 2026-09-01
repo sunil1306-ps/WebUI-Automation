@@ -484,32 +484,24 @@ class ConfigurationPage(BasePage):
         self.fill_configure_modal(ssid, security, password, upstream)
         self.click_configure()
 
-        # Step 6: Active connection polling every 5s up to wait_seconds
-        self.log(f"\n[INFO] Starting continuous post-provisioning connection polling (up to {wait_seconds}s for clients to connect and receive IP addresses)...")
-        start_time = time.monotonic()
-        results = []
-        connected_devices = []
-        failed_devices = []
+        # Step 6: Full post-provisioning wait (90s) for clients to disconnect, re-associate, and acquire DHCP IP addresses
+        self.log(f"\n[INFO] Waiting full {wait_seconds} seconds for clients to re-associate to SSID '{ssid}' ({security}) and receive IP addresses...")
+        
+        # Log countdown progress every 15 seconds during wait
+        for elapsed in range(15, wait_seconds + 1, 15):
+            time.sleep(15)
+            self.log(f"[INFO] Post-provisioning re-association wait ({elapsed}s/{wait_seconds}s)...")
+            
+        remaining = wait_seconds % 15
+        if remaining > 0:
+            time.sleep(remaining)
 
-        while True:
-            results = self.validate_devices(ssid)
-            connected_devices = [d for d in results if d["status"] == "Connected" and not d["reason"]]
-            failed_devices = [d for d in results if d["status"] != "Connected" or d["reason"]]
-            elapsed = int(time.monotonic() - start_time)
-
-            self.log(f"[INFO] Wi-Fi Connection Polling ({elapsed}s/{wait_seconds}s): {len(connected_devices)}/{len(results)} devices connected.")
-
-            if len(results) > 0 and len(connected_devices) == len(results):
-                self.log(f"[PASS] All {len(connected_devices)}/{len(results)} devices connected successfully after {elapsed}s!")
-                break
-
-            if elapsed >= wait_seconds:
-                self.log(f"[INFO] Polling window completed ({wait_seconds}s). Final connected count: {len(connected_devices)}/{len(results)}.")
-                break
-
-            time.sleep(5)
+        self.log(f"[INFO] Mandatory {wait_seconds}s wait complete. Running device validation...")
 
         # Step 7: Final Detailed Validation Summary
+        results = self.validate_devices(ssid)
+        connected_devices = [d for d in results if d["status"] == "Connected" and not d["reason"]]
+        failed_devices = [d for d in results if d["status"] != "Connected" or d["reason"]]
         self.log(f"\n--------------------------------------------------")
         self.log(f"   VALIDATION RESULTS FOR {os_type}")
         self.log(f"--------------------------------------------------")

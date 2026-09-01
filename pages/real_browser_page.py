@@ -327,44 +327,60 @@ class RealBrowserPage(BasePage):
             print(f"[INFO] Logs container processed for '{instance_name}'.")
             return True
 
-    def copy_and_preserve_results(self, instance_name: str) -> dict:
+    def copy_and_preserve_results(self, instance_name: str, timeout_sec: int = 15) -> dict:
         """
         Copies the WebUI results directory for instance_name before tab deletion,
-        and finds the PDF and HTML report paths for pytest-html embedding.
+        polling for up to timeout_sec for LANforge to finish PDF report generation.
         """
         src_dir = os.path.join(Config.RESULTS_SOURCE_DIR, instance_name)
         dst_dir = os.path.join(Config.REPORTS_TARGET_DIR, instance_name)
 
         pdf_path = None
         html_report_path = None
+        start_t = time.time()
 
-        if os.path.exists(src_dir):
-            os.makedirs(Config.REPORTS_TARGET_DIR, exist_ok=True)
-            try:
-                if os.path.exists(dst_dir):
-                    shutil.rmtree(dst_dir)
-                shutil.copytree(src_dir, dst_dir)
-                print(f"[PASS] Copied results for '{instance_name}': {src_dir} -> {dst_dir}")
-            except Exception as e:
-                print(f"[WARNING] Failed copying result folder '{src_dir}': {e}")
-                dst_dir = src_dir
-        else:
-            print(f"[WARNING] Results source directory not found: {src_dir}")
-            dst_dir = None
+        print(f"[INFO] Polling results directory for PDF report: '{src_dir}' (up to {timeout_sec}s)...")
 
-        # Search for PDF / HTML report inside copied target directory
-        search_base = dst_dir if (dst_dir and os.path.exists(dst_dir)) else src_dir
-        if os.path.exists(search_base):
-            for root, dirs, files in os.walk(search_base):
+        while time.time() - start_t < timeout_sec:
+            if os.path.exists(src_dir):
+                os.makedirs(Config.REPORTS_TARGET_DIR, exist_ok=True)
+                try:
+                    if os.path.exists(dst_dir):
+                        shutil.rmtree(dst_dir)
+                    shutil.copytree(src_dir, dst_dir)
+                except Exception as e:
+                    print(f"[WARNING] Failed copying result folder '{src_dir}': {e}")
+                    dst_dir = src_dir
+
+            search_base = dst_dir if (dst_dir and os.path.exists(dst_dir)) else src_dir
+            if os.path.exists(search_base):
+                for root, dirs, files in os.walk(search_base):
+                    for f in files:
+                        if f.endswith(".pdf"):
+                            pdf_path = os.path.join(root, f)
+                        elif f.endswith(".html"):
+                            html_report_path = os.path.join(root, f)
+
+            if pdf_path and os.path.exists(pdf_path):
+                print(f"[PASS] Successfully located & preserved PDF Report: {pdf_path}")
+                break
+
+            time.sleep(2)
+
+        # Fallback check in src_dir if not found in dst_dir
+        if not pdf_path and os.path.exists(src_dir):
+            for root, dirs, files in os.walk(src_dir):
                 for f in files:
                     if f.endswith(".pdf"):
                         pdf_path = os.path.join(root, f)
-                    elif f == "real_browser.html" or f == "throughput.html":
-                        html_report_path = os.path.join(root, f)
+                        print(f"[INFO] Located PDF Report in source dir: {pdf_path}")
+                        break
 
         if pdf_path:
             self.page._pdf_report_path = pdf_path
-            print(f"[INFO] Located PDF Report: {pdf_path}")
+        else:
+            print(f"[WARNING] PDF report file not generated in '{src_dir}' within {timeout_sec}s.")
+
         if html_report_path:
             self.page._html_report_path = html_report_path
 

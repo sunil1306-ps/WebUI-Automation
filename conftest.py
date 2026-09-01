@@ -162,7 +162,7 @@ def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
 
-    if report.when == "call":
+    if report.when == "call" or (report.failed and report.when in ("setup", "teardown")):
         page = item.funcargs.get("page")
         try:
             from utils.allure_helper import AllureHelper

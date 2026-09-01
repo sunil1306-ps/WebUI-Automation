@@ -513,6 +513,7 @@ class RealBrowserPage(BasePage):
                 test_duration_min=duration,
                 page=self.page,
                 instance_name=instance_name,
+                epfv=epfv,
             )
         except Exception as e:
             print(f"[WARNING] Exception during Real Browser cross-connect transmission verification: {e}")

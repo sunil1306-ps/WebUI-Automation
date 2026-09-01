@@ -1638,12 +1638,14 @@ class LanforgeHelper:
         test_duration_min: int,
         page = None,
         instance_name: str = None,
+        epfv: int = 1,
     ) -> tuple:
         """
         Monitors Real Browser cross-connect creation and active transmission continuously throughout the test run.
         Queries BOTH:
           - Layer 4-7 (/layer4/) endpoints for Mobile (Android) devices.
           - Generic (/generic/) endpoints for Desktop / Laptop (Windows, Linux, Mac) devices.
+        Validates total_err against epfv threshold for Layer 4-7, and requires pkts > 0 for Generic endpoints.
         Exits early if UI test completion checkmark icon becomes visible.
         """
         prev_l4_names = {ep["name"] for ep in prev_l4} if prev_l4 else set()
@@ -1659,7 +1661,7 @@ class LanforgeHelper:
 
         total_test_sec = dur_val * 60
         monitor_duration_sec = max(60, total_test_sec + 600)
-        print(f"[BACKEND] Starting continuous Real Browser cross-connect monitoring (up to {monitor_duration_sec}s until checkmark)...")
+        print(f"[BACKEND] Starting continuous Real Browser cross-connect monitoring (EPFV={epfv}, up to {monitor_duration_sec}s until checkmark)...")
 
         tracked_l4 = {}   # Mobile endpoints
         tracked_gen = {}  # Desktop/Laptop endpoints
@@ -1696,13 +1698,15 @@ class LanforgeHelper:
                     if name not in prev_l4_names or any(tok in name.lower() for tok in ["rb_", "http", "browser", "wlan0", "l4"]):
                         bytes_cnt = ep["bytes_rd"] + ep["bytes_wr"]
                         urls_cnt = ep["total_urls"]
+                        err_cnt = ep.get("total_err", 0)
                         status = ep["status"]
                         if name not in tracked_l4:
-                            tracked_l4[name] = {"statuses": {status}, "bytes": [bytes_cnt], "urls": [urls_cnt]}
+                            tracked_l4[name] = {"statuses": {status}, "bytes": [bytes_cnt], "urls": [urls_cnt], "errs": [err_cnt]}
                         else:
                             tracked_l4[name]["statuses"].add(status)
                             tracked_l4[name]["bytes"].append(bytes_cnt)
                             tracked_l4[name]["urls"].append(urls_cnt)
+                            tracked_l4[name]["errs"].append(err_cnt)
             except Exception:
                 pass
 
@@ -1734,47 +1738,65 @@ class LanforgeHelper:
         overall_success = True
         rb_summary = {"l4": {}, "generic": {}}
 
-        # Validate Layer 4-7 Mobile Endpoints
+        # Validate Layer 4-7 Mobile Endpoints against EPFV
         for name, data in tracked_l4.items():
             statuses = data["statuses"]
             bytes_list = data["bytes"]
             urls_list = data["urls"]
+            errs_list = data.get("errs", [0])
+
             max_bytes = max(bytes_list) if bytes_list else 0
             max_urls = max(urls_list) if urls_list else 0
-            passed = (max_bytes > 0) or (max_urls > 0)
+            max_errs = max(errs_list) if errs_list else 0
+
+            # Rule: If total_err > epfv threshold -> FAIL!
+            if max_errs > epfv:
+                passed = False
+                reason = f"FAILED: {max_errs} URL errors exceeded EPFV limit ({epfv})"
+            elif max_bytes == 0 and (max_urls - max_errs) <= 0:
+                passed = False
+                reason = f"FAILED: 0 Bytes transferred and 0 successful URLs ({max_errs} errors)"
+            else:
+                passed = True
+                succeeded_urls = max(0, max_urls - max_errs)
+                reason = f"Verified: {max_urls} URLs attempted, {succeeded_urls} succeeded ({max_errs} errs <= EPFV {epfv}), {max_bytes} B transferred"
+
             status_str = "PASSED" if passed else "FAILED"
             if not passed:
                 overall_success = False
 
             status_summary = ", ".join(sorted(statuses)) if statuses else "Unknown"
-            traffic_summary = f"{max_bytes} B / {max_urls} URLs"
+            traffic_summary = f"{max_bytes} B / {max_urls} URLs ({max_errs} errs)"
             print(f"{'Layer 4-7 (Mob)':<15} | {name:<38} | {status_summary:<18} | {traffic_summary:<16} | {status_str:<8}")
             rb_summary["l4"][name] = {
                 "states": status_summary,
                 "bytes_sent": max_bytes,
                 "urls_count": max_urls,
+                "total_err": max_errs,
                 "passed": passed,
-                "reason": f"Verified: {max_urls} URLs loaded, {max_bytes} B transferred" if passed else "No traffic or URL loads detected"
+                "reason": reason
             }
 
-        # Validate Generic Laptop/Desktop Endpoints
+        # Validate Generic Laptop/Desktop Endpoints (MUST have pkts > 0)
         for name, data in tracked_gen.items():
             states = data["states"]
             pkts_list = data["pkts"]
             max_pkts = max(pkts_list) if pkts_list else 0
-            passed = max_pkts > 0 or any("Run" in s or "NO-CX" in s for s in states)
+
+            passed = (max_pkts > 0)
             status_str = "PASSED" if passed else "FAILED"
             if not passed:
                 overall_success = False
 
             states_summary = ", ".join(sorted(states)) if states else "Unknown"
             traffic_summary = f"{max_pkts} pkts"
+            reason = f"Verified: {max_pkts} packets transmitted" if passed else "FAILED: 0 packets transmitted (device offline or CX waiting/stopped)"
             print(f"{'Generic (Desk)':<15} | {name:<38} | {states_summary:<18} | {traffic_summary:<16} | {status_str:<8}")
             rb_summary["generic"][name] = {
                 "states": states_summary,
                 "pkts": max_pkts,
                 "passed": passed,
-                "reason": f"Verified: {max_pkts} packets transmitted" if passed else "No packets detected"
+                "reason": reason
             }
 
         print("="*95 + "\n")

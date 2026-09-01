@@ -1,0 +1,122 @@
+# ==============================================================================
+# LANforge WebUI Automation Suite Definitions
+# Exactly matches QA Automation CSVs for Sanity and Regression runs.
+# ==============================================================================
+
+sanity:
+  description: "P0 Sanity Core Suite (Matches QA Automation Sheet2 CSV)"
+  browser: "firefox"
+  tests:
+    # Configuration
+    - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
+      params: { security: "WPA2", label: "WPA2" }
+
+    # Controls
+    - node_id: "tests/controls/test_android_controls.py::TestAndroidControls::test_screen_mirror"
+    - node_id: "tests/controls/test_android_controls.py::TestAndroidControls::test_uninstall_app"
+    - node_id: "tests/controls/test_android_controls.py::TestAndroidControls::test_install_app"
+    - node_id: "tests/controls/test_android_controls.py::TestAndroidControls::test_stop_app"
+    - node_id: "tests/controls/test_android_controls.py::TestAndroidControls::test_start_app"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_01_reboot_devices"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_02_disable_wifi"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_03_enable_wifi"
+    - node_id: "tests/controls/test_device_controls.py::TestDeviceControls::test_clear_wifi"
+
+regression:
+  description: "Full P0 Regression Suite (Matches QA Automation Regression CSV)"
+  browser: "firefox"
+  tests:
+    # Connectivity (5 Combinations)
+    - node_id: "tests/connectivity/test_connectivity.py::TestConnectivity::test_connectivity_all_devices"
+      params: { security: "Open", label: "Open" }
+    - node_id: "tests/connectivity/test_connectivity.py::TestConnectivity::test_connectivity_all_devices"
+      params: { security: "WPA", label: "WPA" }
+    - node_id: "tests/connectivity/test_connectivity.py::TestConnectivity::test_connectivity_all_devices"
+      params: { security: "WPA2", label: "WPA2" }
+    - node_id: "tests/connectivity/test_connectivity.py::TestConnectivity::test_connectivity_all_devices"
+      params: { security: "WPA3", label: "WPA3" }
+    - node_id: "tests/connectivity/test_connectivity.py::TestConnectivity::test_connectivity_all_devices"
+      params: { security: "WPA2/WPA3 Mixed", label: "WPA2_WPA3_Mixed" }
+
+    # Logs
+    - node_id: "tests/logs/test_logs.py::TestLogs::test_journalctl_logs"
+    - node_id: "tests/logs/test_logs.py::TestLogs::test_lflogs"
+    - node_id: "tests/logs/test_logs.py::TestLogs::test_wifi_messages"
+    - node_id: "tests/logs/test_logs.py::TestLogs::test_probe_messages"
+
+    # Throughput (10 Mbps 6 Combinations + 1 Gbps 6 Combinations)
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "tcp", direction: "dl", load: "10", label: "TCP-DL-10Mbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "tcp", direction: "ul", load: "10", label: "TCP-UL-10Mbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "tcp", direction: "bi", load: "10", label: "TCP-Bi-10Mbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "udp", direction: "dl", load: "10", label: "UDP-DL-10Mbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "udp", direction: "ul", load: "10", label: "UDP-UL-10Mbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "udp", direction: "bi", load: "10", label: "UDP-Bi-10Mbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "tcp", direction: "dl", load: "1000", label: "TCP-DL-1Gbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "tcp", direction: "ul", load: "1000", label: "TCP-UL-1Gbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "tcp", direction: "bi", load: "1000", label: "TCP-Bi-1Gbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "udp", direction: "dl", load: "1000", label: "UDP-DL-1Gbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "udp", direction: "ul", load: "1000", label: "UDP-UL-1Gbps" }
+    - node_id: "tests/throughput/test_throughput.py::TestThroughput::test_throughput_all_devices"
+      params: { traffic_type: "udp", direction: "bi", load: "1000", label: "UDP-Bi-1Gbps" }
+
+    # Interoperability (6 Combinations)
+    - node_id: "tests/interop/test_interop.py::TestInterop::test_interop_all_devices"
+      params: { traffic_type: "tcp", direction: "dl", load: "10", label: "TCP-DL" }
+    - node_id: "tests/interop/test_interop.py::TestInterop::test_interop_all_devices"
+      params: { traffic_type: "tcp", direction: "ul", load: "10", label: "TCP-UL" }
+    - node_id: "tests/interop/test_interop.py::TestInterop::test_interop_all_devices"
+      params: { traffic_type: "tcp", direction: "bi", load: "10", label: "TCP-Bi" }
+    - node_id: "tests/interop/test_interop.py::TestInterop::test_interop_all_devices"
+      params: { traffic_type: "udp", direction: "dl", load: "10", label: "UDP-DL" }
+    - node_id: "tests/interop/test_interop.py::TestInterop::test_interop_all_devices"
+      params: { traffic_type: "udp", direction: "ul", load: "10", label: "UDP-UL" }
+    - node_id: "tests/interop/test_interop.py::TestInterop::test_interop_all_devices"
+      params: { traffic_type: "udp", direction: "bi", load: "10", label: "UDP-Bi" }
+
+    # Real Browser
+    - node_id: "tests/real_browser/test_real_browser.py::TestRealBrowser::test_real_browser_all_devices"
+      params: { target_url: "https://www.google.com", label: "Google" }
+
+    # Video Streaming (Android)
+    - node_id: "tests/video_streaming/test_video_streaming.py::TestVideoStreaming::test_video_streaming_android"
+      params: { media_source: "dash", label: "DASH" }
+    - node_id: "tests/video_streaming/test_video_streaming.py::TestVideoStreaming::test_video_streaming_android"
+      params: { media_source: "progressive", label: "Progressive" }
+    - node_id: "tests/video_streaming/test_video_streaming.py::TestVideoStreaming::test_video_streaming_android"
+      params: { media_source: "hls", label: "HLS" }
+
+    # QoS (6 Combinations)
+    - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
+      params: { traffic_type: "tcp", direction: "dl", label: "TCP-DL-QoS" }
+    - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
+      params: { traffic_type: "tcp", direction: "ul", label: "TCP-UL-QoS" }
+    - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
+      params: { traffic_type: "tcp", direction: "bi", label: "TCP-Bi-QoS" }
+    - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
+      params: { traffic_type: "udp", direction: "dl", label: "UDP-DL-QoS" }
+    - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
+      params: { traffic_type: "udp", direction: "ul", label: "UDP-UL-QoS" }
+    - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
+      params: { traffic_type: "udp", direction: "bi", label: "UDP-Bi-QoS" }
+
+    # Ping
+    - node_id: "tests/ping/test_ping.py::TestPing::test_ping_ip"
+    - node_id: "tests/ping/test_ping.py::TestPing::test_ping_hostname"
+
+    # Mixed Traffic
+    - node_id: "tests/mixed_traffic/test_mixed_traffic.py::TestMixedTraffic::test_mixed_traffic_series"
+    - node_id: "tests/mixed_traffic/test_mixed_traffic.py::TestMixedTraffic::test_mixed_traffic_parallel"
+
+    # Port Reset
+    - node_id: "tests/port_reset/test_port_reset.py::TestPortReset::test_port_reset_recovery"

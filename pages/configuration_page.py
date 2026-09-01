@@ -444,17 +444,32 @@ class ConfigurationPage(BasePage):
         self.fill_configure_modal(ssid, security, password, upstream)
         self.click_configure()
 
-        # Step 6: Wait 90 seconds for devices to connect and acquire IP addresses
-        print(f"\n[INFO] Waiting {wait_seconds} seconds for clients to connect and receive IP addresses...")
-        time.sleep(wait_seconds)
-        print("[INFO] Wait complete. Running device validation...")
+        # Step 6: Active connection polling every 5s up to wait_seconds
+        self.log(f"\n[INFO] Starting continuous post-provisioning connection polling (up to {wait_seconds}s for clients to connect and receive IP addresses)...")
+        start_time = time.monotonic()
+        results = []
+        connected_devices = []
+        failed_devices = []
 
-        # Step 7: Validation
-        results = self.validate_devices(ssid)
+        while True:
+            results = self.validate_devices(ssid)
+            connected_devices = [d for d in results if d["status"] == "Connected" and not d["reason"]]
+            failed_devices = [d for d in results if d["status"] != "Connected" or d["reason"]]
+            elapsed = int(time.monotonic() - start_time)
 
-        connected_devices = [d for d in results if d["status"] == "Connected" and not d["reason"]]
-        failed_devices = [d for d in results if d["status"] != "Connected" or d["reason"]]
+            self.log(f"[INFO] Wi-Fi Connection Polling ({elapsed}s/{wait_seconds}s): {len(connected_devices)}/{len(results)} devices connected.")
 
+            if len(results) > 0 and len(connected_devices) == len(results):
+                self.log(f"[PASS] All {len(connected_devices)}/{len(results)} devices connected successfully after {elapsed}s!")
+                break
+
+            if elapsed >= wait_seconds:
+                self.log(f"[INFO] Polling window completed ({wait_seconds}s). Final connected count: {len(connected_devices)}/{len(results)}.")
+                break
+
+            time.sleep(5)
+
+        # Step 7: Final Detailed Validation Summary
         self.log(f"\n--------------------------------------------------")
         self.log(f"   VALIDATION RESULTS FOR {os_type}")
         self.log(f"--------------------------------------------------")
@@ -468,24 +483,25 @@ class ConfigurationPage(BasePage):
             else:
                 self.log(f"[FAIL] Device '{dev['name']}' failed connection! Status: {dev['status']}, Reason: {dev['reason']}")
 
-        # Attach Allure Markdown Summary Matrix
+        # Attach Allure Markdown Summary Matrix with Failure Reason column
         try:
             from utils.allure_helper import AllureHelper
             md_table = f"### 📊 Wi-Fi Security Configuration Validation Summary ({os_type} - {security})\n\n"
-            md_table += "| Device Name | Target SSID | Security Profile | Displayed Status | Displayed IP | Final Result |\n"
-            md_table += "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+            md_table += "| Device Name | Target SSID | Security Profile | Displayed Status | Displayed IP | Final Result | Failure Reason |\n"
+            md_table += "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
             for dev in results:
                 st = "PASSED" if dev["status"] == "Connected" and not dev["reason"] else "FAILED"
-                md_table += f"| `{dev['name']}` | `{ssid}` | `{security}` | `{dev['status']}` | `{dev['ip'] or 'N/A'}` | `{st}` |\n"
+                reason_text = dev["reason"] if dev["reason"] else "None"
+                md_table += f"| `{dev['name']}` | `{ssid}` | `{security}` | `{dev['status']}` | `{dev['ip'] or 'N/A'}` | `{st}` | `{reason_text}` |\n"
             md_table += f"\n**Overall Connectivity Status**: `{len(connected_devices)}/{len(results)} Connected`\n"
             AllureHelper.attach_markdown("Wi-Fi Configuration Validation Matrix", md_table)
         except Exception as e:
             self.log(f"[WARNING] Failed to attach configuration matrix to Allure: {e}")
 
-        # Attach Execution Logs
+        # Attach Execution Logs to Allure
         self.attach_test_logs("Wi-Fi Configuration Logs")
 
-        # Failure assertion: Require all target devices (e.g. 3/3) to connect
+        # Failure assertion: Require all target devices to connect
         if len(results) > 0 and len(connected_devices) < len(results):
             failed_names = [d['name'] for d in failed_devices]
             raise AssertionError(

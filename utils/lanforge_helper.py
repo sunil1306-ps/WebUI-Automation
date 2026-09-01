@@ -1610,8 +1610,8 @@ class LanforgeHelper:
             min_urls = min(data["urls"]) if data["urls"] else 0
             urls_diff = max_urls - min_urls if len(data["urls"]) > 1 else max_urls
 
-            # Passed if bytes transferred > 0 OR URLs/chunks loaded > 0 OR active states observed
-            passed = (bytes_diff > 0) or (urls_diff > 0) or (max_bytes > 1024) or ("Run" in states_str or "Active" in states_str)
+            # Passed ONLY if actual bytes transferred > 0 OR URLs/chunks loaded > 0
+            passed = (bytes_diff > 0) or (urls_diff > 0) or (max_bytes > 0)
 
             l4_summary[name] = {
                 "states": states_str,

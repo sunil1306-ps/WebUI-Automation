@@ -124,10 +124,15 @@ class ControlsPage(BasePage):
         version = version or Config.APP_VERSION
         self.select_menu_option("Install App", os_type)
 
-        self.wait_for_element(self.APP_VERSION_INPUT)
+        self.page.wait_for_selector(self.APP_VERSION_INPUT, state="visible", timeout=10000)
         self.page.locator(self.APP_VERSION_INPUT).fill(version)
-        self.page.locator(self.INSTALL_APP_BUTTON).click(force=True)
-        print(f"[INFO] Submitted Install App (version: {version})")
+        self.log(f"[INFO] Typed version '{version}' into Install App modal.")
+
+        # Locate and click submit button matching text 'Install' inside modal
+        btn = self.page.locator("button:has-text('Install'):visible, #install_app_button:visible, button.btn-primary:has-text('Install')").first
+        expect(btn).to_be_visible(timeout=5000)
+        btn.click(force=True)
+        self.log(f"[INFO] Clicked 'Install' button in modal. App installation submitted (version: {version}).")
 
     def uninstall_app(self, os_type: str = "Android"):
         """Uninstall application from selected devices."""

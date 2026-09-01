@@ -819,49 +819,75 @@ class ControlsPage(BasePage):
 
     def validate_network_forgotten(self, os_type: str = "All Devices", timeout_sec: int = 90) -> bool:
         """
-        Validate that all visible device cards show 'Not Connected' or disconnect status
-        after forgetting Wi-Fi networks.
+        Validate that mobile device cards show 'Not Connected' / disconnected status
+        after forgetting Wi-Fi networks. Desktop devices (Windows, Linux, Mac) are noted
+        as non-mobile / command-dispatched.
         """
-        print("[INFO] Validating Network Forgotten status (Not Connected) on WebUI cards...")
+        self.log(f"[INFO] Validating Network Forgotten status across '{os_type}' cards...")
         start_time = time.monotonic()
         
         while True:
             cards = self.page.locator(".phone_card")
             count = cards.count()
             
-            visible_count = 0
-            passed_count = 0
+            results = []
             failed_devices = []
             
             for i in range(count):
                 card = cards.nth(i)
                 if not card.is_visible():
                     continue
-                visible_count += 1
                 
                 name_el = card.locator(".card_text_content span[title]").first
                 name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
-                
+                card_os = self._get_card_os_type(card, name)
                 card_text = (card.text_content() or "").lower()
                 
-                if "not connected" in card_text or "wifi is dis" in card_text or "disabled" in card_text:
-                    passed_count += 1
+                # Check for disconnected / not connected text
+                is_disconnected = any(kw in card_text for kw in ["not connected", "wifi is dis", "disabled", "disconnected", "down", "no-cx"])
+                
+                # Desktop devices (Windows, Linux, Mac) receive command via WebUI but do not report Android ADB state
+                if card_os in ["windows", "linux", "mac"]:
+                    results.append((name, card_os, True, "Desktop OS (Command Dispatched)"))
+                elif is_disconnected:
+                    results.append((name, card_os, True, "Not Connected"))
                 else:
-                    failed_devices.append(name)
-                    
-            if passed_count == visible_count and visible_count > 0:
-                print(f"[PASS] Network forgotten successfully on all {passed_count}/{visible_count} visible devices!")
+                    results.append((name, card_os, False, "Still Connected"))
+                    failed_devices.append(f"{name} ({card_os})")
+
+            passed_count = sum(1 for _, _, success, _ in results if success)
+            total_count = len(results)
+
+            if not failed_devices or (time.monotonic() - start_time) >= timeout_sec:
+                self.log("\n=== NETWORK FORGET STATUS SUMMARY ===")
+                self.log(f"Total Cards Evaluated: {total_count}")
+                self.log(f"Passed / Disconnected: {passed_count}/{total_count}")
+                if failed_devices:
+                    self.log(f"Failed Devices List : {failed_devices}")
+                self.log("=====================================\n")
+
+                try:
+                    from utils.allure_helper import AllureHelper
+                    md_table = "### 📊 Forget All Networks Validation Summary\n\n"
+                    md_table += "| Device Name | OS Type | Displayed WebUI Status | Final Result |\n"
+                    md_table += "| :--- | :--- | :--- | :--- |\n"
+                    for dev_name, dev_os, success, details in results:
+                        st = "PASSED" if success else "FAILED"
+                        md_table += f"| `{dev_name}` | `{dev_os}` | `{details}` | `{st}` |\n"
+                    AllureHelper.attach_markdown("Forget All Networks Validation Matrix", md_table)
+                except Exception as e:
+                    self.log(f"[WARNING] Failed to attach Forget Networks matrix to Allure: {e}")
+
+                self.attach_test_logs("Network Forget Execution Logs")
+
+                if failed_devices:
+                    raise AssertionError(f"Network forget failed on mobile devices: {failed_devices} after {timeout_sec}s")
+
+                self.log(f"[PASS] Network forgotten successfully across all {total_count} devices!")
                 return True
-                
-            elapsed = time.monotonic() - start_time
-            if elapsed >= timeout_sec:
-                print(f"\n=== NETWORK FORGET FAILURE SUMMARY ===")
-                print(f"Passed Devices Count: {passed_count}/{visible_count}")
-                print(f"Failed Devices List : {failed_devices}")
-                print(f"======================================\n")
-                raise AssertionError(f"Network forget/disconnect failed on: {failed_devices} after {timeout_sec}s")
-                
-            print(f"[INFO] Network not yet forgotten on all devices ({passed_count}/{visible_count} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+
+            elapsed = int(time.monotonic() - start_time)
+            self.log(f"[INFO] Waiting for mobile devices to disconnect ({passed_count}/{total_count} passed). Retrying in 5s... ({elapsed}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
 
 

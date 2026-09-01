@@ -484,9 +484,13 @@ class ControlsPage(BasePage):
             installed_list = [f"{model} ({serial})" for model, serial, inst in results if inst]
             missing_list = [f"{model} ({serial})" for model, serial, inst in results if not inst]
 
-            # If all devices have the app installed, we are done
-            if not missing_list:
-                self.log(f"[PASS] App package '{package_name}' verified installed on all {len(installed_list)} devices!")
+            # If all devices have the app installed, or timeout reached
+            if not missing_list or (time.time() - start_time) >= timeout_sec:
+                self.log("\n=== APP INSTALLATION STATUS SUMMARY ===")
+                self.log(f"Installed ({len(installed_list)}): {installed_list}")
+                self.log(f"Missing   ({len(missing_list)}): {missing_list}")
+                self.log("========================================\n")
+
                 try:
                     from utils.allure_helper import AllureHelper
                     md_table = f"### 📊 App Installation Validation Summary (`{package_name}`)\n\n"
@@ -496,20 +500,18 @@ class ControlsPage(BasePage):
                         st = "PASSED (Installed)" if inst else "FAILED (Missing)"
                         md_table += f"| `{model}` | `{serial}` | `ADB pm list packages` | `{st}` |\n"
                     AllureHelper.attach_markdown("App Installation Validation Matrix", md_table)
-                except Exception:
-                    pass
+                except Exception as e:
+                    self.log(f"[WARNING] Failed to attach App Installation matrix: {e}")
+
                 self.attach_test_logs("App Installation Execution Logs")
+
+                if missing_list:
+                    raise AssertionError(f"App package '{package_name}' is still missing on: {missing_list} after {timeout_sec}s")
+                
+                self.log(f"[PASS] App package '{package_name}' verified installed on all {len(installed_list)} devices!")
                 return True
 
             elapsed = time.time() - start_time
-            if elapsed >= timeout_sec:
-                self.log("\n=== APP INSTALLATION STATUS SUMMARY ===")
-                self.log(f"Installed ({len(installed_list)}): {installed_list}")
-                self.log(f"Missing   ({len(missing_list)}): {missing_list}")
-                self.log("========================================\n")
-                self.attach_test_logs("App Installation Execution Logs")
-                raise AssertionError(f"App package '{package_name}' is still missing on: {missing_list} after {timeout_sec}s")
-
             self.log(f"[INFO] App not yet installed on all devices. Still missing on {len(missing_list)} devices. Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             time.sleep(5)
 
@@ -542,9 +544,13 @@ class ControlsPage(BasePage):
             uninstalled_list = [f"{model} ({serial})" for model, serial, success in results if success]
             still_installed = [f"{model} ({serial})" for model, serial, success in results if not success]
 
-            # If all devices have the app uninstalled, we are done
-            if not still_installed:
-                self.log(f"[PASS] App package '{package_name}' verified uninstalled on all {len(uninstalled_list)} devices!")
+            # If all devices have the app uninstalled, or timeout reached
+            if not still_installed or (time.time() - start_time) >= timeout_sec:
+                self.log("\n=== APP UNINSTALLATION STATUS SUMMARY ===")
+                self.log(f"Uninstalled successfully ({len(uninstalled_list)}): {uninstalled_list}")
+                self.log(f"Still Installed          ({len(still_installed)}): {still_installed}")
+                self.log("==========================================\n")
+
                 try:
                     from utils.allure_helper import AllureHelper
                     md_table = f"### 📊 App Uninstallation Validation Summary (`{package_name}`)\n\n"
@@ -554,20 +560,18 @@ class ControlsPage(BasePage):
                         st = "PASSED (Uninstalled)" if success else "FAILED (Still Installed)"
                         md_table += f"| `{model}` | `{serial}` | `ADB pm list packages` | `{st}` |\n"
                     AllureHelper.attach_markdown("App Uninstallation Validation Matrix", md_table)
-                except Exception:
-                    pass
+                except Exception as e:
+                    self.log(f"[WARNING] Failed to attach App Uninstallation matrix: {e}")
+
                 self.attach_test_logs("App Uninstallation Execution Logs")
+
+                if still_installed:
+                    raise AssertionError(f"App package '{package_name}' is still installed on: {still_installed} after {timeout_sec}s")
+
+                self.log(f"[PASS] App package '{package_name}' verified uninstalled on all {len(uninstalled_list)} devices!")
                 return True
 
             elapsed = time.time() - start_time
-            if elapsed >= timeout_sec:
-                self.log("\n=== APP UNINSTALLATION STATUS SUMMARY ===")
-                self.log(f"Uninstalled successfully ({len(uninstalled_list)}): {uninstalled_list}")
-                self.log(f"Still Installed          ({len(still_installed)}): {still_installed}")
-                self.log("==========================================\n")
-                self.attach_test_logs("App Uninstallation Execution Logs")
-                raise AssertionError(f"App package '{package_name}' is still installed on: {still_installed} after {timeout_sec}s")
-
             self.log(f"[INFO] App not yet uninstalled on all devices. Still installed on {len(still_installed)} devices. Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             time.sleep(5)
 

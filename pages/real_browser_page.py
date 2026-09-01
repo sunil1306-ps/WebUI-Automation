@@ -455,13 +455,15 @@ class RealBrowserPage(BasePage):
         if self.is_last_test_running():
             self.wait_for_last_test_completion()
 
-        # Retrieve initial Layer 4 endpoint baseline before starting the test
+        # Retrieve initial Layer 4 and Generic endpoint baselines before starting the test
         from utils.lanforge_helper import LanforgeHelper
         prev_l4 = []
+        prev_gen = []
         try:
             prev_l4 = LanforgeHelper.get_layer4_endpoints()
+            prev_gen = LanforgeHelper.get_generic_cross_connects()
         except Exception as e:
-            print(f"[WARNING] Failed getting initial L4 baselines: {e}")
+            print(f"[WARNING] Failed getting initial L4/Generic baselines: {e}")
 
         # Create new test instance tab
         self.create_new_test_tab()
@@ -497,53 +499,37 @@ class RealBrowserPage(BasePage):
         try:
             stop_btn = self.page.locator("button:has-text('Stop Test'):visible")
             stop_btn.first.wait_for(state="visible", timeout=300000)
-            print("[INFO] 'Stop Test' button is visible. Test has successfully started.")
+            print("[INFO] 'Stop Test' button is visible. Launching continuous Mobile (L4-7) & Desktop (Generic) transmission monitoring...")
         except Exception as e:
             print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
 
-        # 1. Wait until 20 seconds before test completion to perform L4 endpoint verification
-        try:
-            dur_val = int(duration)
-        except ValueError:
-            try:
-                dur_val = int(float(duration))
-            except ValueError:
-                dur_val = 1
-        
-        wait_before_check = max(10, dur_val * 60 - 20)
-        print(f"[INFO] Waiting {wait_before_check}s before performing L4 backend transmission verification (20 seconds before test completes)...")
-        self.page.wait_for_timeout(wait_before_check * 1000)
-
-        # 2. Identify test L4 endpoints
-        test_l4_eps = []
-        try:
-            current_l4 = LanforgeHelper.get_layer4_endpoints()
-            test_l4_eps = LanforgeHelper.identify_test_l4_endpoints(prev_l4, current_l4)
-            print(f"[BACKEND] Identified test L4 endpoints: {[ep['name'] for ep in test_l4_eps]}")
-        except Exception as e:
-            print(f"[WARNING] Failed to identify test L4 endpoints: {e}")
-
-        # 1. Verify sequential/active transmission of Layer 4 endpoints
+        # Continuous backend transmission monitoring across Layer 4-7 (Mobile) & Generic (Desktop) tabs
         backend_ok = False
         summary = {}
         try:
-            backend_ok, summary = LanforgeHelper.verify_l4_transmission_at_end(test_l4_eps, prev_l4)
+            backend_ok, summary = LanforgeHelper.monitor_and_verify_real_browser_transmission(
+                prev_l4=prev_l4,
+                prev_gen=prev_gen,
+                test_duration_min=duration,
+                page=self.page,
+                instance_name=instance_name,
+            )
         except Exception as e:
-            print(f"[WARNING] Exception during L4 transmission verification: {e}")
+            print(f"[WARNING] Exception during Real Browser cross-connect transmission verification: {e}")
 
-        # 2. Ensure WebUI DOM settlement & completion checkmark icon
+        # Ensure WebUI DOM settlement & completion checkmark icon
         wait_timeout = (duration * 60) + 300
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
-        # 6. Validate logs & attach to page
+        # Validate logs & attach to page
         self.page.wait_for_timeout(500)
         self.validate_logs(instance_name)
 
-        # 7. Generate & Verify Report
+        # Generate & Verify Report
         self.page.wait_for_timeout(500)
         self.generate_and_verify_report(instance_name)
 
-        # 8. Copy & Preserve results directory before tab deletion
+        # Copy & Preserve results directory before tab deletion
         self.page.wait_for_timeout(500)
         self.copy_and_preserve_results(instance_name)
 
@@ -567,12 +553,23 @@ class RealBrowserPage(BasePage):
                     AllureHelper.attach_file(pdf_p, name=f"LANforge Instance Report ({instance_name})")
                 
                 if summary and isinstance(summary, dict):
-                    md_table = f"### 📊 Real Browser Endpoint Validation Summary ({instance_name})\n\n"
-                    md_table += f"| Endpoint Name | Start Pkts | End Pkts | Pkts Transmitted | Status |\n"
-                    md_table += f"| :--- | :--- | :--- | :--- | :--- |\n"
-                    for name, tracker in summary.items():
+                    md_table = f"### 📊 Real Browser Validation Summary ({instance_name})\n\n"
+                    md_table += "| Category | Cross-Connect / Endpoint | Observed States | Traffic / Pkts | Status | Reason |\n"
+                    md_table += "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                    
+                    l4_map = summary.get("l4", {})
+                    gen_map = summary.get("generic", {})
+
+                    for name, tracker in l4_map.items():
                         res = "PASSED" if tracker.get("passed") else "FAILED"
-                        md_table += f"| `{name}` | `{tracker.get('start_pkts', 0)}` | `{tracker.get('end_pkts', 0)}` | `{tracker.get('pkts_sent', 0)}` | `{res}` |\n"
+                        traffic_txt = f"{tracker.get('bytes_sent', 0)} B / {tracker.get('urls_count', 0)} URLs"
+                        md_table += f"| `Layer 4-7 (Mobile)` | `{name}` | `{tracker.get('states', 'Run')}` | `{traffic_txt}` | `{res}` | `{tracker.get('reason', 'N/A')}` |\n"
+
+                    for name, tracker in gen_map.items():
+                        res = "PASSED" if tracker.get("passed") else "FAILED"
+                        traffic_txt = f"{tracker.get('pkts', 0)} pkts"
+                        md_table += f"| `Generic (Desktop)` | `{name}` | `{tracker.get('states', 'Run')}` | `{traffic_txt}` | `{res}` | `{tracker.get('reason', 'N/A')}` |\n"
+
                     AllureHelper.attach_markdown("Real Browser Validation Matrix", md_table)
 
                 logs_p = getattr(self.page, "_test_logs", None)
@@ -588,7 +585,7 @@ class RealBrowserPage(BasePage):
 
             # Assert backend validation success
             assert backend_ok, (
-                f"Backend Validation FAILED: Not all Layer 4 real-browser endpoints "
+                f"Backend Validation FAILED: Not all Real Browser endpoints "
                 f"successfully loaded URLs or transmitted data during the test run."
             )
         finally:

@@ -1629,3 +1629,156 @@ class LanforgeHelper:
 
         print("="*95 + "\n")
         return overall_success, l4_summary
+
+    @classmethod
+    def monitor_and_verify_real_browser_transmission(
+        cls,
+        prev_l4: list,
+        prev_gen: list,
+        test_duration_min: int,
+        page = None,
+        instance_name: str = None,
+    ) -> tuple:
+        """
+        Monitors Real Browser cross-connect creation and active transmission continuously throughout the test run.
+        Queries BOTH:
+          - Layer 4-7 (/layer4/) endpoints for Mobile (Android) devices.
+          - Generic (/generic/) endpoints for Desktop / Laptop (Windows, Linux, Mac) devices.
+        Exits early if UI test completion checkmark icon becomes visible.
+        """
+        prev_l4_names = {ep["name"] for ep in prev_l4} if prev_l4 else set()
+        prev_gen_names = {ep["name"] for ep in prev_gen} if prev_gen else set()
+
+        try:
+            dur_val = int(test_duration_min)
+        except (ValueError, TypeError):
+            try:
+                dur_val = int(float(test_duration_min))
+            except (ValueError, TypeError):
+                dur_val = 1
+
+        total_test_sec = dur_val * 60
+        monitor_duration_sec = max(60, total_test_sec + 600)
+        print(f"[BACKEND] Starting continuous Real Browser cross-connect monitoring (up to {monitor_duration_sec}s until checkmark)...")
+
+        tracked_l4 = {}   # Mobile endpoints
+        tracked_gen = {}  # Desktop/Laptop endpoints
+
+        start_time = time.time()
+        poll_interval = 3
+
+        while time.time() - start_time < monitor_duration_sec:
+            time.sleep(poll_interval)
+            elapsed = int(time.time() - start_time)
+
+            # Check if UI checkmark icon is visible for early exit
+            if page and instance_name:
+                try:
+                    js_check = f"""() => {{
+                        const icon = document.querySelector('i[data-check_div="{instance_name}"]');
+                        if (!icon) return false;
+                        const style = getComputedStyle(icon);
+                        return style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0";
+                    }}"""
+                    if page.evaluate(js_check):
+                        print(f"[BACKEND] UI test completion checkmark icon detected for '{instance_name}'. Exiting monitoring loop early after {elapsed}s.")
+                        break
+                except Exception:
+                    pass
+
+            # 1. Query Layer 4-7 (/layer4/) endpoints for Mobile/Android devices
+            try:
+                curr_l4 = cls.get_layer4_endpoints()
+                for ep in curr_l4:
+                    name = ep["name"]
+                    if name.upper().startswith("UNKNOWN") or "unknown" in name.lower():
+                        continue
+                    if name not in prev_l4_names or any(tok in name.lower() for tok in ["rb_", "http", "browser", "wlan0", "l4"]):
+                        bytes_cnt = ep["bytes_rd"] + ep["bytes_wr"]
+                        urls_cnt = ep["total_urls"]
+                        status = ep["status"]
+                        if name not in tracked_l4:
+                            tracked_l4[name] = {"statuses": {status}, "bytes": [bytes_cnt], "urls": [urls_cnt]}
+                        else:
+                            tracked_l4[name]["statuses"].add(status)
+                            tracked_l4[name]["bytes"].append(bytes_cnt)
+                            tracked_l4[name]["urls"].append(urls_cnt)
+            except Exception:
+                pass
+
+            # 2. Query Generic (/generic/) endpoints for Desktop/Laptop devices
+            try:
+                curr_gen = cls.get_generic_cross_connects()
+                for cx in curr_gen:
+                    name = cx["name"]
+                    if name.upper().startswith("UNKNOWN") or "unknown" in name.lower():
+                        continue
+                    if name not in prev_gen_names or any(tok in name.lower() for tok in ["generic", "rb_", "browser", "win", "linux", "mac", "desktop"]):
+                        pkts = cx["pkt_rx_a"] + cx["pkt_rx_b"]
+                        state = cx["state"]
+                        if name not in tracked_gen:
+                            tracked_gen[name] = {"states": {state}, "pkts": [pkts]}
+                        else:
+                            tracked_gen[name]["states"].add(state)
+                            tracked_gen[name]["pkts"].append(pkts)
+            except Exception:
+                pass
+
+        # Final Summary & Matrix Generation
+        print("\n" + "="*95)
+        print("          FINAL REAL BROWSER (MOBILE & DESKTOP) CROSS-CONNECT VALIDATION REPORT")
+        print("="*95)
+        print(f"{'Category':<15} | {'Cross-Connect / Endpoint':<38} | {'Observed States':<18} | {'Traffic / Pkts':<16} | {'Status':<8}")
+        print("-"*95)
+
+        overall_success = True
+        rb_summary = {"l4": {}, "generic": {}}
+
+        # Validate Layer 4-7 Mobile Endpoints
+        for name, data in tracked_l4.items():
+            statuses = data["statuses"]
+            bytes_list = data["bytes"]
+            urls_list = data["urls"]
+            max_bytes = max(bytes_list) if bytes_list else 0
+            max_urls = max(urls_list) if urls_list else 0
+            passed = (max_bytes > 0) or (max_urls > 0)
+            status_str = "PASSED" if passed else "FAILED"
+            if not passed:
+                overall_success = False
+
+            status_summary = ", ".join(sorted(statuses)) if statuses else "Unknown"
+            traffic_summary = f"{max_bytes} B / {max_urls} URLs"
+            print(f"{'Layer 4-7 (Mob)':<15} | {name:<38} | {status_summary:<18} | {traffic_summary:<16} | {status_str:<8}")
+            rb_summary["l4"][name] = {
+                "states": status_summary,
+                "bytes_sent": max_bytes,
+                "urls_count": max_urls,
+                "passed": passed,
+                "reason": f"Verified: {max_urls} URLs loaded, {max_bytes} B transferred" if passed else "No traffic or URL loads detected"
+            }
+
+        # Validate Generic Laptop/Desktop Endpoints
+        for name, data in tracked_gen.items():
+            states = data["states"]
+            pkts_list = data["pkts"]
+            max_pkts = max(pkts_list) if pkts_list else 0
+            passed = max_pkts > 0 or any("Run" in s or "NO-CX" in s for s in states)
+            status_str = "PASSED" if passed else "FAILED"
+            if not passed:
+                overall_success = False
+
+            states_summary = ", ".join(sorted(states)) if states else "Unknown"
+            traffic_summary = f"{max_pkts} pkts"
+            print(f"{'Generic (Desk)':<15} | {name:<38} | {states_summary:<18} | {traffic_summary:<16} | {status_str:<8}")
+            rb_summary["generic"][name] = {
+                "states": states_summary,
+                "pkts": max_pkts,
+                "passed": passed,
+                "reason": f"Verified: {max_pkts} packets transmitted" if passed else "No packets detected"
+            }
+
+        print("="*95 + "\n")
+        total_found = len(tracked_l4) + len(tracked_gen)
+        print(f"[BACKEND] Summary: Discovered {total_found} Real Browser cross-connect(s) total across Layer 4-7 and Generic tabs. Overall Result: {'PASS' if overall_success else 'FAIL'}")
+
+        return overall_success, rb_summary

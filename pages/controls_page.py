@@ -332,6 +332,7 @@ class ControlsPage(BasePage):
 
         self.attach_test_logs("Screen Mirroring Execution Logs")
 
+        successful_streams = [r for r in results if r[1]]
         if not successful_streams:
             raise AssertionError(f"All screen mirror streams failed. Results: {results}")
 

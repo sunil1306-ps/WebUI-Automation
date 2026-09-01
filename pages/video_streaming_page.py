@@ -467,6 +467,14 @@ class VideoStreamingPage(BasePage):
         if self.is_last_test_running():
             self.wait_for_last_test_completion()
 
+        # Retrieve initial Layer 4 endpoint baseline before starting the test
+        from utils.lanforge_helper import LanforgeHelper
+        prev_l4 = []
+        try:
+            prev_l4 = LanforgeHelper.get_layer4_endpoints()
+        except Exception as e:
+            print(f"[WARNING] Failed getting initial L4 baselines: {e}")
+
         # Create new test instance tab
         self.create_new_test_tab()
 
@@ -508,6 +516,17 @@ class VideoStreamingPage(BasePage):
         wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer
         self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
+        # 2. Identify test Layer 4-7 endpoints & verify backend cross-connect transmission
+        test_l4_eps = []
+        backend_ok = False
+        l4_summary = {}
+        try:
+            current_l4 = LanforgeHelper.get_layer4_endpoints()
+            test_l4_eps = LanforgeHelper.identify_test_l4_endpoints(prev_l4, current_l4)
+            backend_ok, l4_summary = LanforgeHelper.verify_l4_transmission_at_end(test_l4_eps, prev_l4)
+        except Exception as e:
+            print(f"[WARNING] Exception during Video Streaming L4 transmission verification: {e}")
+
         # 3. Validate logs & attach to page
         self.validate_logs(instance_name)
 
@@ -531,6 +550,19 @@ class VideoStreamingPage(BasePage):
             if pdf_p:
                 AllureHelper.attach_file(pdf_p, name=f"LANforge Instance Report ({instance_name})")
 
+            # Attach Layer 4-7 Video Streaming Validation Matrix
+            if l4_summary and isinstance(l4_summary, dict):
+                md_table = f"### 📊 Video Streaming Layer 4-7 Endpoint Validation Matrix ({instance_name})\n\n"
+                md_table += "| Endpoint Name | Media Source | Bytes Transferred | URLs/Chunks Loaded | Final Result | Failure Reason |\n"
+                md_table += "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                for ep_name, tracker in l4_summary.items():
+                    st = "PASSED" if tracker.get("passed") else "FAILED"
+                    bytes_tx = tracker.get("bytes_sent", 0)
+                    urls_tx = tracker.get("urls_count", 0)
+                    reason_txt = tracker.get("reason", "N/A")
+                    md_table += f"| `{ep_name}` | `{media_source.upper()}` | `{bytes_tx}` | `{urls_tx}` | `{st}` | `{reason_txt}` |\n"
+                AllureHelper.attach_markdown("Video Streaming L4 Validation Matrix", md_table)
+
             logs_p = getattr(self.page, "_test_logs", None)
             if not logs_p:
                 cli_logs = getattr(self.page, "_cli_logs", [])
@@ -545,5 +577,8 @@ class VideoStreamingPage(BasePage):
         # 6. Close test tab
         if auto_close_tab:
             self.close_test_tab(instance_name)
+
+        # Assert Layer 4-7 backend transmission success
+        assert backend_ok, f"Video Streaming Layer 4-7 verification FAILED! Not all streaming endpoints transferred video data."
 
         return instance_name

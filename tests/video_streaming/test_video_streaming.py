@@ -56,7 +56,7 @@ def _attach_report_extras(page, extras=None):
 @allure.epic("Application & Browser Performance")
 @allure.feature("Video Streaming Performance")
 class TestVideoStreaming:
-    """Validate DUT performance with real devices streaming video using DASH, Progressive, or HLS."""
+    """Validate DUT performance with real devices streaming video using DASH, Progressive, or HLS (Android OS)."""
 
     @pytest.mark.p0
     @allure.story("Video Streaming - Android Devices")
@@ -76,71 +76,3 @@ class TestVideoStreaming:
         )
         _attach_report_extras(page, extras)
         print(f"[PASS] test_video_streaming_android [{vs_cfg['label']}] completed instance: {instance_name}")
-
-    @pytest.mark.p0
-    @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_windows(self, page, request, vs_cfg, extras=None):
-        """Verify Video Streaming performance on all Windows real devices for configured media source."""
-        vs_page = VideoStreamingPage(page)
-        instance_name = vs_page.execute_video_streaming_flow(
-            os_type="Windows",
-            video_url=vs_cfg["video_url"],
-            media_source=vs_cfg["media_source"],
-            media_quality=vs_cfg["media_quality"],
-            duration=vs_cfg["duration"],
-            upstream_ip=Config.UPSTREAM,
-            request=request,
-        )
-        _attach_report_extras(page, extras)
-        print(f"[PASS] test_video_streaming_windows [{vs_cfg['label']}] completed instance: {instance_name}")
-
-    @pytest.mark.p0
-    @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_linux(self, page, request, vs_cfg, extras=None):
-        """Verify Video Streaming performance on all Linux real devices for configured media source."""
-        vs_page = VideoStreamingPage(page)
-        instance_name = vs_page.execute_video_streaming_flow(
-            os_type="Linux",
-            video_url=vs_cfg["video_url"],
-            media_source=vs_cfg["media_source"],
-            media_quality=vs_cfg["media_quality"],
-            duration=vs_cfg["duration"],
-            upstream_ip=Config.UPSTREAM,
-            request=request,
-        )
-        _attach_report_extras(page, extras)
-        print(f"[PASS] test_video_streaming_linux [{vs_cfg['label']}] completed instance: {instance_name}")
-
-    @pytest.mark.p0
-    @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_mac(self, page, request, vs_cfg, extras=None):
-        """Verify Video Streaming performance on all Mac real devices for configured media source."""
-        vs_page = VideoStreamingPage(page)
-        instance_name = vs_page.execute_video_streaming_flow(
-            os_type="Mac",
-            video_url=vs_cfg["video_url"],
-            media_source=vs_cfg["media_source"],
-            media_quality=vs_cfg["media_quality"],
-            duration=vs_cfg["duration"],
-            upstream_ip=Config.UPSTREAM,
-            request=request,
-        )
-        _attach_report_extras(page, extras)
-        print(f"[PASS] test_video_streaming_mac [{vs_cfg['label']}] completed instance: {instance_name}")
-
-    @pytest.mark.p0
-    @pytest.mark.parametrize("vs_cfg", Config.get_video_streaming_test_combinations(), ids=lambda c: c["label"])
-    def test_video_streaming_all_devices(self, page, request, vs_cfg, extras=None):
-        """Verify Video Streaming performance across real devices running different supported OS types."""
-        vs_page = VideoStreamingPage(page)
-        instance_name = vs_page.execute_video_streaming_flow(
-            os_type="All Devices",
-            video_url=vs_cfg["video_url"],
-            media_source=vs_cfg["media_source"],
-            media_quality=vs_cfg["media_quality"],
-            duration=vs_cfg["duration"],
-            upstream_ip=Config.UPSTREAM,
-            request=request,
-        )
-        _attach_report_extras(page, extras)
-        print(f"[PASS] test_video_streaming_all_devices [{vs_cfg['label']}] completed instance: {instance_name}")

@@ -503,29 +503,32 @@ class VideoStreamingPage(BasePage):
 
         self.run_test()
 
-        # Wait for "Stop Test" button to become visible, indicating the test has started
+        # 1. Wait for "Stop Test" button to become visible (indicating test start & tab creation)
         print("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
         try:
             stop_btn = self.page.locator("button:has-text('Stop Test'):visible")
             stop_btn.first.wait_for(state="visible", timeout=300000)
-            print("[INFO] 'Stop Test' button is visible. Test has successfully started.")
+            print("[INFO] 'Stop Test' button is visible. Launching continuous Layer 4-7 backend transmission polling...")
         except Exception as e:
             print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
 
-        # 1. Wait until spinner turns to check icon
-        wait_timeout = (duration * 60) + 180  # duration + 3 minutes setup buffer
-        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
-
-        # 2. Identify test Layer 4-7 endpoints & verify backend cross-connect transmission
-        test_l4_eps = []
+        # 2. Continuous Layer 4-7 backend transmission polling (polls every 3s until checkmark)
         backend_ok = False
         l4_summary = {}
         try:
-            current_l4 = LanforgeHelper.get_layer4_endpoints()
-            test_l4_eps = LanforgeHelper.identify_test_l4_endpoints(prev_l4, current_l4)
-            backend_ok, l4_summary = LanforgeHelper.verify_l4_transmission_at_end(test_l4_eps, prev_l4)
+            backend_ok, l4_summary = LanforgeHelper.monitor_and_verify_video_streaming_transmission(
+                prev_l4=prev_l4,
+                test_duration_min=duration,
+                page=self.page,
+                instance_name=instance_name,
+                media_source=media_source,
+            )
         except Exception as e:
             print(f"[WARNING] Exception during Video Streaming L4 transmission verification: {e}")
+
+        # 3. Ensure WebUI completion checkmark icon
+        wait_timeout = (duration * 60) + 180
+        self.wait_for_test_completion(instance_name, timeout_sec=wait_timeout)
 
         # 3. Validate logs & attach to page
         self.validate_logs(instance_name)

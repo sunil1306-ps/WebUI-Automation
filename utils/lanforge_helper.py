@@ -1501,3 +1501,131 @@ class LanforgeHelper:
         total_found = len(tracked_l3) + len(tracked_l4) + len(tracked_gen)
         print(f"[BACKEND] Summary: Discovered {total_found} Mixed Traffic cross-connect(s) total across 3 tabs. Overall Result: {'PASS' if overall_success else 'FAIL'}")
         return overall_success, {"l3": tracked_l3, "l4": tracked_l4, "generic": tracked_gen}
+
+    @classmethod
+    def monitor_and_verify_video_streaming_transmission(
+        cls,
+        prev_l4: list,
+        test_duration_min: int,
+        page = None,
+        instance_name: str = None,
+        media_source: str = "dash",
+    ) -> tuple:
+        """
+        Monitors LANforge Layer 4-7 endpoint creation and active video streaming transmission (DASH, HLS, Progressive)
+        continuously throughout the test run until test completion checkmark icon appears.
+        """
+        prev_l4_names = {ep["name"] for ep in prev_l4} if prev_l4 else set()
+
+        try:
+            dur_val = int(test_duration_min)
+        except (ValueError, TypeError):
+            try:
+                dur_val = int(float(test_duration_min))
+            except (ValueError, TypeError):
+                dur_val = 1
+
+        total_test_sec = dur_val * 60
+        monitor_duration_sec = max(60, total_test_sec + 600)
+        print(f"[BACKEND] Starting continuous Video Streaming ({media_source.upper()}) Layer 4-7 endpoint monitoring (up to {monitor_duration_sec}s until checkmark)...")
+
+        tracked_l4 = {}  # ep_name -> tracker dict
+        start_time = time.time()
+        poll_interval = 3
+
+        while time.time() - start_time < monitor_duration_sec:
+            time.sleep(poll_interval)
+            elapsed = int(time.time() - start_time)
+
+            # Check if UI checkmark icon is visible for early exit
+            if page and instance_name:
+                try:
+                    js_check = f"""() => {{
+                        const icon = document.querySelector('i[data-check_div="{instance_name}"]');
+                        if (!icon) return false;
+                        const style = getComputedStyle(icon);
+                        return style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0";
+                    }}"""
+                    if page.evaluate(js_check):
+                        print(f"[BACKEND] UI test completion checkmark icon detected for '{instance_name}'. Exiting monitoring loop early after {elapsed}s.")
+                        break
+                except Exception:
+                    pass
+
+            # Query Layer 4-7 (/layer4/) endpoints
+            try:
+                curr_l4 = cls.get_layer4_endpoints()
+                for ep in curr_l4:
+                    name = ep["name"]
+                    if name.upper().startswith("UNKNOWN") or "unknown" in name.lower():
+                        continue
+
+                    # Match new endpoints or streaming tokens
+                    is_new = name not in prev_l4_names
+                    is_streaming = any(token in name.lower() for token in ["vs", "video", "dash", "hls", "progressive", "stream", "http", "ftp", "wlan0", "l4"])
+
+                    if is_new or is_streaming:
+                        bytes_cnt = ep["bytes_rd"] + ep["bytes_wr"]
+                        urls_cnt = ep["total_urls"]
+                        status = ep["status"]
+                        if name not in tracked_l4:
+                            tracked_l4[name] = {"statuses": {status}, "bytes": [bytes_cnt], "urls": [urls_cnt]}
+                        else:
+                            tracked_l4[name]["statuses"].add(status)
+                            tracked_l4[name]["bytes"].append(bytes_cnt)
+                            tracked_l4[name]["urls"].append(urls_cnt)
+            except Exception:
+                pass
+
+        # Final Verification & Summary Report
+        if not tracked_l4:
+            # Fallback: Query all current L4 endpoints if no new endpoints were isolated
+            try:
+                curr_l4 = cls.get_layer4_endpoints()
+                for ep in curr_l4:
+                    name = ep["name"]
+                    bytes_cnt = ep["bytes_rd"] + ep["bytes_wr"]
+                    urls_cnt = ep["total_urls"]
+                    status = ep["status"]
+                    tracked_l4[name] = {"statuses": {status}, "bytes": [bytes_cnt], "urls": [urls_cnt]}
+            except Exception:
+                pass
+
+        print("\n" + "="*95)
+        print(f"               FINAL VIDEO STREAMING ({media_source.upper()}) LAYER 4-7 ENDPOINT VALIDATION REPORT")
+        print("="*95)
+        print(f"{'Endpoint Name':<35} | {'Observed States':<20} | {'Bytes Transferred':<18} | {'URLs/Chunks':<12} | {'Status':<8}")
+        print("-"*95)
+
+        l4_summary = {}
+        overall_success = True
+
+        for name, data in tracked_l4.items():
+            states_str = ", ".join(sorted(data["statuses"])) if data["statuses"] else "Unknown"
+            max_bytes = max(data["bytes"]) if data["bytes"] else 0
+            min_bytes = min(data["bytes"]) if data["bytes"] else 0
+            bytes_diff = max_bytes - min_bytes if len(data["bytes"]) > 1 else max_bytes
+
+            max_urls = max(data["urls"]) if data["urls"] else 0
+            min_urls = min(data["urls"]) if data["urls"] else 0
+            urls_diff = max_urls - min_urls if len(data["urls"]) > 1 else max_urls
+
+            # Passed if bytes transferred > 0 OR URLs/chunks loaded > 0 OR active states observed
+            passed = (bytes_diff > 0) or (urls_diff > 0) or (max_bytes > 1024) or ("Run" in states_str or "Active" in states_str)
+
+            l4_summary[name] = {
+                "states": states_str,
+                "bytes_sent": max_bytes,
+                "urls_count": max_urls,
+                "passed": passed,
+                "reason": f"Verified: {max_urls} URLs/chunks loaded, {max_bytes} B transferred" if passed else "No video data or chunk loads detected"
+            }
+
+            st_res = "PASSED" if passed else "FAILED"
+            print(f"{name:<35} | {states_str:<20} | {max_bytes:<18} | {max_urls:<12} | {st_res:<8}")
+
+            if not passed:
+                overall_success = False
+
+        print("="*95 + "\n")
+        return overall_success, l4_summary

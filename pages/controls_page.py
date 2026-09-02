@@ -352,20 +352,21 @@ class ControlsPage(BasePage):
 
     def validate_connectivity(self, expected_count: int = None) -> bool:
         """
-        Validate device connectivity across visible cards.
-        Checks if total connected devices == expected_count (e.g. 3/3 connected).
-        Passes ONLY if all expected devices (3/3) are connected; otherwise fails!
+        Validate device connectivity across active participating cards.
+        Checks if total connected devices == expected_count (or header selected count).
         Attaches Connectivity Matrix and Logs to Allure.
         """
         self.log("\n" + "="*80)
         self.log("             DEVICE CONNECTIVITY VALIDATION REPORT")
         self.log("="*80)
 
+        header_counts = self.get_selected_device_counts()
         cards = self.page.locator(".phone_card")
         count = cards.count()
         
         connected_devs = []
         offline_devs = []
+        phantom_devs = []
 
         for i in range(count):
             card = cards.nth(i)
@@ -377,6 +378,10 @@ class ControlsPage(BasePage):
             card_json = self._get_checkbox_json(card)
             card_text = (card.text_content() or "").lower()
             
+            if not self.is_card_participating(card, card_json):
+                phantom_devs.append(name)
+                continue
+
             is_offline = (
                 card_json.get("timed-out") in ["true", True] or
                 card_json.get("phantom") in ["true", True] or
@@ -391,17 +396,19 @@ class ControlsPage(BasePage):
             else:
                 connected_devs.append(name)
 
-        total_found = len(connected_devs) + len(offline_devs)
-        target_expected = expected_count if expected_count is not None else total_found
+        participating_total = len(connected_devs) + len(offline_devs)
+        target_expected = expected_count if expected_count is not None else (header_counts['total'] if header_counts['total'] > 0 else participating_total)
         
         connected_count = len(connected_devs)
         is_pass = (connected_count == target_expected) and (target_expected > 0)
         status_str = f"PASSED ({connected_count}/{target_expected} Connected)" if is_pass else f"FAILED ({connected_count}/{target_expected} Connected)"
 
+        self.log(f"Header Selected Total   : {header_counts['total']} (Android={header_counts['android']}, Windows={header_counts['windows']}, Linux={header_counts['linux']}, Mac={header_counts['mac']})")
         self.log(f"Total Expected Devices  : {target_expected}")
         self.log(f"Total Connected Devices : {connected_count}")
         self.log(f"Connected Devices List  : {connected_devs}")
         self.log(f"Offline / Missing List  : {offline_devs}")
+        self.log(f"Phantom Excluded List   : {phantom_devs}")
         self.log(f"Connectivity Status     : {status_str}")
         self.log("="*80 + "\n")
 
@@ -409,11 +416,13 @@ class ControlsPage(BasePage):
         try:
             from utils.allure_helper import AllureHelper
             md_table = "### 📊 Device Connectivity Validation Summary\n\n"
-            md_table += "| Total Expected | Total Connected | Connected Devices | Offline / Missing Devices | Overall Status |\n"
-            md_table += "| :--- | :--- | :--- | :--- | :--- |\n"
+            md_table += f"**Header Selected Count**: `Total={header_counts['total']}` (Android={header_counts['android']}, Windows={header_counts['windows']}, Linux={header_counts['linux']}, Mac={header_counts['mac']})\n\n"
+            md_table += "| Total Expected | Total Connected | Connected Devices | Offline / Missing Devices | Phantom / Excluded Devices | Overall Status |\n"
+            md_table += "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
             conn_str = ", ".join(connected_devs) if connected_devs else "None"
             off_str = ", ".join(offline_devs) if offline_devs else "None"
-            md_table += f"| `{target_expected}` | `{connected_count}` | `{conn_str}` | `{off_str}` | `{status_str}` |\n"
+            phant_str = ", ".join(phantom_devs) if phantom_devs else "None"
+            md_table += f"| `{target_expected}` | `{connected_count}` | `{conn_str}` | `{off_str}` | `{phant_str}` | `{status_str}` |\n"
             AllureHelper.attach_markdown("Device Connectivity Validation Matrix", md_table)
         except Exception as e:
             self.log(f"[WARNING] Failed to attach connectivity matrix to Allure: {e}")
@@ -645,13 +654,13 @@ class ControlsPage(BasePage):
 
     def capture_initial_wifi_states(self):
         """
-        Capture the current Wi-Fi status (enabled or disabled) for all visible cards.
+        Capture the current Wi-Fi status (enabled or disabled) for active participating cards.
         Stores them in self.initial_wifi_states.
         """
         self.initial_wifi_states = {}
         cards = self.page.locator(".phone_card")
         count = cards.count()
-        print("[INFO] Capturing initial Wi-Fi states for all visible cards...")
+        print("[INFO] Capturing initial Wi-Fi states for active participating cards...")
         
         for i in range(count):
             card = cards.nth(i)
@@ -660,6 +669,11 @@ class ControlsPage(BasePage):
             name_el = card.locator(".card_text_content span[title]").first
             name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
             
+            card_json = self._get_checkbox_json(card)
+            if not self.is_card_participating(card, card_json):
+                print(f"[INFO] Initial State - Device '{name}' is Phantom/Disabled (Excluded from Wi-Fi state tracking).")
+                continue
+
             is_enabled = self._is_wifi_enabled_on_card(card)
             self.initial_wifi_states[name] = "enabled" if is_enabled else "disabled"
             print(f"[INFO] Initial State - Device: {name} -> {self.initial_wifi_states[name]}")
@@ -900,106 +914,124 @@ class ControlsPage(BasePage):
 
     def validate_app_started(self, timeout_sec: int = 60) -> bool:
         """
-        Validate that the interop application is running across all visible Android device cards.
+        Validate that the interop application is running across active participating Android device cards.
         Polls the card UI text for "App Running" for up to timeout_sec.
         """
-        print("[INFO] Validating App Started status on WebUI cards...")
+        self.log("[INFO] Validating App Started status on active WebUI cards...")
         start_time = time.monotonic()
+        header_counts = self.get_selected_device_counts()
         
         while True:
             cards = self.page.locator(".phone_card")
             count = cards.count()
             
-            visible_count = 0
+            participating_count = 0
             passed_count = 0
             failed_devices = []
+            phantom_devices = []
             
             for i in range(count):
                 card = cards.nth(i)
                 if not card.is_visible():
                     continue
-                visible_count += 1
-                
-                # Get device name/model
                 name_el = card.locator(".card_text_content span[title]").first
                 name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
                 
+                card_json = self._get_checkbox_json(card)
+                if not self.is_card_participating(card, card_json):
+                    phantom_devices.append(name)
+                    continue
+
+                participating_count += 1
                 text = (card.text_content() or "").lower()
                 if "app running" in text:
                     passed_count += 1
                 else:
                     failed_devices.append(name)
             
-            # If all visible devices are in "App Running" state, pass!
-            if passed_count == visible_count and visible_count > 0:
-                print(f"[PASS] All {passed_count}/{visible_count} visible devices successfully verified in 'App Running' state!")
+            target_expected = header_counts['android'] or header_counts['total'] or participating_count
+
+            if passed_count == target_expected and target_expected > 0:
+                self.log(f"[PASS] All {passed_count}/{target_expected} participating devices successfully verified in 'App Running' state!")
                 return True
                 
             elapsed = time.monotonic() - start_time
             if elapsed >= timeout_sec:
-                print(f"\n=== APP STARTED FAILURE SUMMARY ===")
-                print(f"Passed Devices Count: {passed_count}/{visible_count}")
-                print(f"Failed Devices List : {failed_devices}")
-                print(f"===================================\n")
+                self.log(f"\n=== APP STARTED FAILURE SUMMARY ===")
+                self.log(f"Header Selected Count: Total={header_counts['total']} (Android={header_counts['android']})")
+                self.log(f"Passed Devices Count : {passed_count}/{target_expected}")
+                self.log(f"Failed Devices List  : {failed_devices}")
+                self.log(f"Phantom Excluded List: {phantom_devices}")
+                self.log(f"===================================\n")
                 raise AssertionError(f"App failed to start on: {failed_devices} after {timeout_sec}s")
                 
-            print(f"[INFO] App not yet running on all visible devices ({passed_count}/{visible_count} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.log(f"[INFO] App not yet running on all participating devices ({passed_count}/{target_expected} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
 
     def validate_app_stopped(self, timeout_sec: int = 60) -> bool:
         """
-        Validate that the interop application is stopped across all visible Android device cards.
+        Validate that the interop application is stopped across active participating Android device cards.
         Polls the card UI text for "App Stopped" for up to timeout_sec.
         """
-        print("[INFO] Validating App Stopped status on WebUI cards...")
+        self.log("[INFO] Validating App Stopped status on active WebUI cards...")
         start_time = time.monotonic()
+        header_counts = self.get_selected_device_counts()
         
         while True:
             cards = self.page.locator(".phone_card")
             count = cards.count()
             
-            visible_count = 0
+            participating_count = 0
             passed_count = 0
             failed_devices = []
+            phantom_devices = []
             
             for i in range(count):
                 card = cards.nth(i)
                 if not card.is_visible():
                     continue
-                visible_count += 1
-                
                 name_el = card.locator(".card_text_content span[title]").first
                 name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
                 
+                card_json = self._get_checkbox_json(card)
+                if not self.is_card_participating(card, card_json):
+                    phantom_devices.append(name)
+                    continue
+
+                participating_count += 1
                 text = (card.text_content() or "").lower()
                 if "app stopped" in text:
                     passed_count += 1
                 else:
                     failed_devices.append(name)
             
-            # If all visible devices are in "App Stopped" state, pass!
-            if passed_count == visible_count and visible_count > 0:
-                print(f"[PASS] All {passed_count}/{visible_count} visible devices successfully verified in 'App Stopped' state!")
+            target_expected = header_counts['android'] or header_counts['total'] or participating_count
+
+            if passed_count == target_expected and target_expected > 0:
+                self.log(f"[PASS] All {passed_count}/{target_expected} participating devices successfully verified in 'App Stopped' state!")
                 return True
                 
             elapsed = time.monotonic() - start_time
             if elapsed >= timeout_sec:
-                print(f"\n=== APP STOPPED FAILURE SUMMARY ===")
-                print(f"Passed Devices Count: {passed_count}/{visible_count}")
-                print(f"Failed Devices List : {failed_devices}")
-                print(f"===================================\n")
+                self.log(f"\n=== APP STOPPED FAILURE SUMMARY ===")
+                self.log(f"Header Selected Count: Total={header_counts['total']} (Android={header_counts['android']})")
+                self.log(f"Passed Devices Count : {passed_count}/{target_expected}")
+                self.log(f"Failed Devices List  : {failed_devices}")
+                self.log(f"Phantom Excluded List: {phantom_devices}")
+                self.log(f"===================================\n")
                 raise AssertionError(f"App failed to stop on: {failed_devices} after {timeout_sec}s")
                 
-            print(f"[INFO] App not yet stopped on all visible devices ({passed_count}/{visible_count} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.log(f"[INFO] App not yet stopped on all participating devices ({passed_count}/{target_expected} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
 
     def validate_reboot(self, os_type: str = "All Devices", timeout_sec: int = 120) -> bool:
         """
-        Validate that all selected devices successfully rebooted.
-        Phase 1: Checks that devices went offline (timed-out/phantom) within 15s.
+        Validate that all selected active devices successfully rebooted.
+        Phase 1: Checks that participating devices went offline (timed-out/phantom) within 15s.
         Phase 2: Polls for up to timeout_sec for those devices to boot back up and return online.
         """
-        print("[INFO] Phase 1: Verifying devices went offline (rebooting)...")
+        header_counts = self.get_selected_device_counts()
+        self.log(f"[INFO] Phase 1: Verifying active participating devices went offline (rebooting)... (Header Total={header_counts['total']})")
         self.page.wait_for_timeout(15000)  # Allow devices to shut down and disconnect
         
         cards = self.page.locator(".phone_card")
@@ -1014,6 +1046,9 @@ class ControlsPage(BasePage):
             name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
             
             card_json = self._get_checkbox_json(card)
+            if not self.is_card_participating(card, card_json):
+                continue
+
             card_text = (card.text_content() or "").lower()
             
             is_offline = (
@@ -1025,19 +1060,20 @@ class ControlsPage(BasePage):
             
             if is_offline:
                 rebooting_devices.append(name)
-                print(f"[INFO] Device {name} confirmed rebooting (offline).")
+                self.log(f"[INFO] Device {name} confirmed rebooting (offline).")
                 
         if not rebooting_devices:
-            print("[WARNING] No devices detected offline. They might have rebooted extremely fast or missed the command.")
-            # Fall back to checking all visible cards in Phase 2
+            self.log("[WARNING] No active devices detected offline. They might have rebooted extremely fast or missed the command.")
             for i in range(count):
                 card = cards.nth(i)
                 if card.is_visible():
-                    name_el = card.locator(".card_text_content span[title]").first
-                    name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
-                    rebooting_devices.append(name)
+                    card_json = self._get_checkbox_json(card)
+                    if self.is_card_participating(card, card_json):
+                        name_el = card.locator(".card_text_content span[title]").first
+                        name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                        rebooting_devices.append(name)
 
-        print(f"\n[INFO] Phase 2: Waiting for {len(rebooting_devices)} devices to come back online...")
+        self.log(f"\n[INFO] Phase 2: Waiting for {len(rebooting_devices)} participating devices to come back online...")
         start_time = time.monotonic()
         
         while True:
@@ -1072,19 +1108,22 @@ class ControlsPage(BasePage):
                 else:
                     still_offline.append(name)
                     
-            print(f"[INFO] Reboot Recovery: {online_count}/{len(rebooting_devices)} devices are online.")
+            self.log(f"[INFO] Reboot Recovery: {online_count}/{len(rebooting_devices)} devices are online.")
             
-            if online_count == len(rebooting_devices):
-                print(f"[PASS] All {online_count} devices successfully rebooted and returned online!")
+            if online_count == len(rebooting_devices) and len(rebooting_devices) > 0:
+                self.log(f"[PASS] All {online_count} participating devices successfully rebooted and returned online!")
                 return True
                 
             elapsed = time.monotonic() - start_time
             if elapsed >= timeout_sec:
-                print(f"\n=== REBOOT TIMEOUT SUMMARY ===")
-                print(f"Online Devices Count : {online_count}/{len(rebooting_devices)}")
-                print(f"Still Offline Devices: {still_offline}")
-                print(f"==============================\n")
+                self.log(f"\n=== REBOOT TIMEOUT SUMMARY ===")
+                self.log(f"Online Devices Count : {online_count}/{len(rebooting_devices)}")
+                self.log(f"Still Offline Devices: {still_offline}")
+                self.log(f"==============================\n")
                 raise AssertionError(f"Devices failed to return online after reboot: {still_offline}")
+                
+            self.log(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
+            self.page.wait_for_timeout(5000)
                 
             print(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)

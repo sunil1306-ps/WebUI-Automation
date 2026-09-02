@@ -218,3 +218,33 @@ class BasePage:
             "mac": parse_num("#macc"),
         }
         return counts
+
+    def is_card_participating(self, card, card_json: dict = None) -> bool:
+        """
+        Determines whether a device card participated / is active & selectable for testing.
+        Phantom / Down unselectable cards (e.g. disabled Select button, pointer-events:none) are excluded.
+        """
+        try:
+            # 1. Check if card label or button has disabled state
+            select_label = card.locator("label.btn, button.btn, label[for]")
+            for i in range(select_label.count()):
+                lbl = select_label.nth(i)
+                style = (lbl.get_attribute("style") or "").lower()
+                classes = (lbl.get_attribute("class") or "").lower()
+                disabled_attr = lbl.get_attribute("disabled")
+                if disabled_attr is not None or "disabled" in classes or "pointer-events:none" in style.replace(" ", ""):
+                    return False
+
+            # 2. Check hidden checkbox input disabled state
+            chk = card.locator("input.btn-check, input[type='checkbox']")
+            if chk.count() > 0:
+                if chk.first.get_attribute("disabled") is not None:
+                    return False
+
+            # 3. Check JSON payload station_up / down flags
+            if card_json:
+                if card_json.get("down") and not card_json.get("station_up"):
+                    return False
+        except Exception:
+            pass
+        return True

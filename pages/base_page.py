@@ -188,3 +188,33 @@ class BasePage:
             return names
         except Exception:
             return []
+
+    def get_selected_device_counts(self) -> dict:
+        """
+        Parses live selected device counts from header counter elements:
+        #AND (Total), #ANdroid (Android), #IOS (iOS), #WindoW (Windows), #linux (Linux), #macc (Mac).
+        Returns a dict: {"total": int, "android": int, "ios": int, "windows": int, "linux": int, "mac": int}
+        """
+        import re
+
+        def parse_num(selector: str) -> int:
+            try:
+                el = self.page.locator(selector)
+                if el.count() > 0:
+                    text = el.first.inner_text().strip()
+                    m = re.search(r"\(?\s*(\d+)\s*\)?", text)
+                    if m:
+                        return int(m.group(1))
+            except Exception:
+                pass
+            return 0
+
+        counts = {
+            "total": parse_num("#AND"),
+            "android": parse_num("#ANdroid"),
+            "ios": parse_num("#IOS"),
+            "windows": parse_num("#WindoW"),
+            "linux": parse_num("#linux"),
+            "mac": parse_num("#macc"),
+        }
+        return counts

@@ -70,10 +70,17 @@ class ControlsPage(BasePage):
         self.page.wait_for_load_state("networkidle")
         print(f"[INFO] OS Filter Applied: {os_name}")
 
-    def select_all(self):
-        """Click Select All."""
+    def select_all(self) -> dict:
+        """Click Select All and log live participating selected device counts."""
         self.page.locator(self.SELECT_ALL).click(force=True)
-        print("[INFO] Selected all devices.")
+        self.page.wait_for_timeout(1000)
+        counts = self.get_selected_device_counts()
+        self.log(
+            f"[INFO] Selected all active devices. Header Participating Counts: "
+            f"Total={counts['total']} (Android={counts['android']}, Windows={counts['windows']}, "
+            f"Linux={counts['linux']}, Mac={counts['mac']}, iOS={counts['ios']})"
+        )
+        return counts
 
     # ── Tools Menu ────────────────────────────────────────────────────────────
 

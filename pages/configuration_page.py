@@ -96,10 +96,17 @@ class ConfigurationPage(BasePage):
 
     # ── Select All ────────────────────────────────────────────────────────────
 
-    def select_all(self):
-        """Click Select All."""
+    def select_all(self) -> dict:
+        """Click Select All and log live participating selected device counts."""
         self.page.locator(self.SELECT_ALL).click(force=True)
-        print("[INFO] Selected all devices.")
+        self.page.wait_for_timeout(1000)
+        counts = self.get_selected_device_counts()
+        self.log(
+            f"[INFO] Selected all active devices. Header Participating Counts: "
+            f"Total={counts['total']} (Android={counts['android']}, Windows={counts['windows']}, "
+            f"Linux={counts['linux']}, Mac={counts['mac']}, iOS={counts['ios']})"
+        )
+        return counts
 
     # ── Tools Menu ────────────────────────────────────────────────────────────
 
@@ -248,6 +255,36 @@ class ConfigurationPage(BasePage):
 
     # ── Robust UI Card Parser & Validation (matching desktop_validator/android_validator) ──
 
+    def _is_card_participating(self, card, card_json: dict = None) -> bool:
+        """
+        Determines whether a device card participated / is active & selectable for testing.
+        Phantom / Down unselectable cards (e.g. disabled Select button, pointer-events:none) are excluded.
+        """
+        try:
+            # 1. Check if card label or button has disabled state
+            select_label = card.locator("label.btn, button.btn, label[for]")
+            for i in range(select_label.count()):
+                lbl = select_label.nth(i)
+                style = (lbl.get_attribute("style") or "").lower()
+                classes = (lbl.get_attribute("class") or "").lower()
+                disabled_attr = lbl.get_attribute("disabled")
+                if disabled_attr is not None or "disabled" in classes or "pointer-events:none" in style.replace(" ", ""):
+                    return False
+
+            # 2. Check hidden checkbox input disabled state
+            chk = card.locator("input.btn-check, input[type='checkbox']")
+            if chk.count() > 0:
+                if chk.first.get_attribute("disabled") is not None:
+                    return False
+
+            # 3. Check JSON payload station_up / down flags
+            if card_json:
+                if card_json.get("down") and not card_json.get("station_up"):
+                    return False
+        except Exception:
+            pass
+        return True
+
     def _get_checkbox_json(self, card) -> dict:
         """Parse hidden checkbox input JSON payload if present."""
         try:
@@ -388,7 +425,7 @@ class ConfigurationPage(BasePage):
     def validate_devices(self, expected_ssid: str) -> List[Dict[str, Any]]:
         """
         Collect UI validation results for all visible device cards.
-        IP address is optional as long as the device has a green wifi icon or matches the expected SSID.
+        Identifies active participating cards vs phantom/disabled cards.
         """
         cards = self.page.locator(".phone_card")
         results = []
@@ -405,22 +442,23 @@ class ConfigurationPage(BasePage):
             green_wifi = self._has_green_wifi_icon(card)
             ip = self._get_displayed_ip(card, card_json)
             ssid = self._get_displayed_ssid(card, card_json)
+            is_participating = self._is_card_participating(card, card_json)
 
             # Clean SSID values to check for matches, allowing for truncations (e.g. "Netgear_WA..." vs "Netgear_WAC510")
             ssid_matches = False
             if expected_ssid and ssid:
                 clean_ssid = ssid.replace('"', '').strip().lower()
                 clean_expected = expected_ssid.replace('"', '').strip().lower()
-                # Handle possible truncation on UI (e.g. Netgear_WA... matches Netgear_WAC510)
                 truncated_ssid = clean_ssid.rstrip('.')
                 if truncated_ssid and (truncated_ssid in clean_expected or clean_expected.startswith(truncated_ssid)):
                     ssid_matches = True
 
             reason = ""
-            if displayed_status == "Down":
+            if not is_participating:
+                reason = "Device is Phantom / Disabled (Select button unselectable)."
+            elif displayed_status == "Down":
                 reason = "Device is Down."
             elif not green_wifi and not ssid_matches:
-                # If we don't have green wifi AND we don't have matching SSID, it failed
                 if displayed_status == "Not Connected":
                     reason = "Wi-Fi icon indicates device is not connected."
                 else:
@@ -428,16 +466,16 @@ class ConfigurationPage(BasePage):
             elif expected_ssid and ssid and not ssid_matches and ssid.lower() not in ["not connected", "loading", ""]:
                 reason = f"Connected to '{ssid}' instead of '{expected_ssid}'."
 
-            # A device is considered Connected if it has green wifi icon OR matches SSID, with no mismatch reason
-            is_connected = (displayed_status == "Connected" or green_wifi or ssid_matches) and (not reason)
-            final_status = "Connected" if is_connected else displayed_status
+            is_connected = is_participating and (displayed_status == "Connected" or green_wifi or ssid_matches) and (not reason)
+            final_status = "Connected" if is_connected else ("Phantom / Down" if not is_participating else displayed_status)
 
             results.append({
                 "name": name,
                 "status": final_status,
                 "ssid": ssid,
                 "ip": ip,
-                "reason": reason
+                "reason": reason,
+                "participating": is_participating
             })
 
         return results
@@ -473,8 +511,9 @@ class ConfigurationPage(BasePage):
         # Step 1: Filter
         self.select_os_filter(os_type)
 
-        # Step 2: Select All
+        # Step 2: Select All and parse live header counts
         self.select_all()
+        header_counts = self.get_selected_device_counts()
 
         # Step 3 & 4: Open Tools Menu & Configure Wi-Fi Modal
         menu = self.open_tools_menu(os_type)
@@ -500,32 +539,42 @@ class ConfigurationPage(BasePage):
 
         # Step 7: Final Detailed Validation Summary
         results = self.validate_devices(ssid)
-        connected_devices = [d for d in results if d["status"] == "Connected" and not d["reason"]]
-        failed_devices = [d for d in results if d["status"] != "Connected" or d["reason"]]
+        participating_devices = [d for d in results if d.get("participating", True)]
+        phantom_devices = [d for d in results if not d.get("participating", True)]
+        connected_devices = [d for d in participating_devices if d["status"] == "Connected" and not d["reason"]]
+        failed_devices = [d for d in participating_devices if d["status"] != "Connected" or d["reason"]]
+
         self.log(f"\n--------------------------------------------------")
         self.log(f"   VALIDATION RESULTS FOR {os_type}")
         self.log(f"--------------------------------------------------")
-        self.log(f"Total Devices Checked : {len(results)}")
-        self.log(f"Connected Devices     : {len(connected_devices)}")
-        self.log(f"Failed Devices        : {len(failed_devices)}")
+        self.log(f"Header Counter Element (#AND) Total : {header_counts['total']} (Android={header_counts['android']}, Windows={header_counts['windows']}, Linux={header_counts['linux']}, Mac={header_counts['mac']}, iOS={header_counts['ios']})")
+        self.log(f"Participating Active Cards Count    : {len(participating_devices)}")
+        self.log(f"Connected Devices Count            : {len(connected_devices)}")
+        self.log(f"Failed Devices Count               : {len(failed_devices)}")
+        self.log(f"Phantom/Down Excluded Cards Count   : {len(phantom_devices)}")
 
-        for dev in results:
+        for dev in participating_devices:
             if dev["status"] == "Connected" and not dev["reason"]:
                 self.log(f"[PASS] Device '{dev['name']}' connected successfully! IP: {dev['ip']}, SSID: {dev['ssid']}")
             else:
                 self.log(f"[FAIL] Device '{dev['name']}' failed connection! Status: {dev['status']}, Reason: {dev['reason']}")
 
-        # Attach Allure Markdown Summary Matrix with Failure Reason column
+        for dev in phantom_devices:
+            self.log(f"[EXCLUDED] Device '{dev['name']}' is Phantom/Disabled (Not Participating in test).")
+
+        # Attach Allure Markdown Summary Matrix with Participation State & Failure Reason columns
         try:
             from utils.allure_helper import AllureHelper
             md_table = f"### 📊 Wi-Fi Security Configuration Validation Summary ({os_type} - {security})\n\n"
-            md_table += "| Device Name | Target SSID | Security Profile | Displayed Status | Displayed IP | Final Result | Failure Reason |\n"
-            md_table += "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+            md_table += f"**Header Selected Devices Count**: `Total={header_counts['total']}` (Android={header_counts['android']}, Windows={header_counts['windows']}, Linux={header_counts['linux']}, Mac={header_counts['mac']}, iOS={header_counts['ios']})\n\n"
+            md_table += "| Device Name | Target SSID | Security Profile | Participation State | Displayed Status | Displayed IP | Final Result | Failure Reason |\n"
+            md_table += "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
             for dev in results:
-                st = "PASSED" if dev["status"] == "Connected" and not dev["reason"] else "FAILED"
+                part_text = "Participating" if dev.get("participating", True) else "Phantom / Excluded"
+                st = "PASSED" if dev["status"] == "Connected" and not dev["reason"] else ("EXCLUDED" if not dev.get("participating", True) else "FAILED")
                 reason_text = dev["reason"] if dev["reason"] else "None"
-                md_table += f"| `{dev['name']}` | `{ssid}` | `{security}` | `{dev['status']}` | `{dev['ip'] or 'N/A'}` | `{st}` | `{reason_text}` |\n"
-            md_table += f"\n**Overall Connectivity Status**: `{len(connected_devices)}/{len(results)} Connected`\n"
+                md_table += f"| `{dev['name']}` | `{ssid}` | `{security}` | `{part_text}` | `{dev['status']}` | `{dev['ip'] or 'N/A'}` | `{st}` | `{reason_text}` |\n"
+            md_table += f"\n**Overall Connectivity Status**: `{len(connected_devices)}/{len(participating_devices)} Connected` (Header Selected: `{header_counts['total']}`)\n"
             AllureHelper.attach_markdown("Wi-Fi Configuration Validation Matrix", md_table)
         except Exception as e:
             self.log(f"[WARNING] Failed to attach configuration matrix to Allure: {e}")
@@ -533,16 +582,17 @@ class ConfigurationPage(BasePage):
         # Attach Execution Logs to Allure
         self.attach_test_logs("Wi-Fi Configuration Logs")
 
-        # Failure assertion: Require all target devices to connect
-        if len(results) > 0 and len(connected_devices) < len(results):
+        # Failure assertion: Require all target participating devices to connect
+        expected_target = header_counts['total'] if header_counts['total'] > 0 else len(participating_devices)
+        if expected_target > 0 and len(connected_devices) < expected_target:
             failed_names = [d['name'] for d in failed_devices]
             raise AssertionError(
-                f"Wi-Fi Configuration failed! Only {len(connected_devices)} out of {len(results)} {os_type} devices connected within {wait_seconds}s. Failed devices: {failed_names}"
+                f"Wi-Fi Configuration failed! Only {len(connected_devices)} out of {expected_target} selected participating {os_type} devices connected within {wait_seconds}s. Failed devices: {failed_names}"
             )
-        elif len(results) == 0:
-            self.log(f"\n[WARNING] No visible device cards found for OS: {os_type}")
+        elif expected_target == 0 and len(participating_devices) == 0:
+            self.log(f"\n[WARNING] No active/selectable device cards found for OS: {os_type}")
         else:
-            self.log(f"\n[PASS] Wi-Fi Configuration verified ({len(connected_devices)}/{len(results)} connected).")
+            self.log(f"\n[PASS] Wi-Fi Configuration verified ({len(connected_devices)}/{len(participating_devices)} connected).")
 
     def apply_config_to_all(
         self,

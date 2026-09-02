@@ -75,6 +75,8 @@ def main():
                 label = params.get("label") or params.get("security")
                 if label:
                     k_str = str(label).replace(" ", "_").replace("/", "_")
+                    if k_str == "WPA2":
+                        k_str = "(WPA2 and not WPA3)"
                     batches.setdefault(rep, []).append((node_id, k_str))
                 else:
                     func_name = node_id.split("::")[-1]

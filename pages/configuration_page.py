@@ -303,14 +303,23 @@ class ConfigurationPage(BasePage):
         return {}
 
     def _get_device_name(self, card) -> str:
-        """Extract device name from card."""
+        """
+        Extract full untruncated device name from card span[title] attribute or text.
+        Prefers title attribute (e.g. title="DESKTOP-OEUBGLL") over truncated text ("DESKTO...").
+        """
         try:
-            span = card.locator("p span[title]")
-            if span.count() > 0:
-                return (span.first.text_content() or "").strip()
-            span = card.locator("p span")
-            if span.count() > 0:
-                return (span.first.text_content() or "").strip()
+            spans = card.locator(".card_text_content span[title], p span[title], span[title]")
+            for i in range(spans.count()):
+                span = spans.nth(i)
+                title = (span.get_attribute("title") or "").strip()
+                if title and title.lower() not in ["loading", "undefined", "null"]:
+                    return title
+
+            spans_text = card.locator(".card_text_content span, p span, span")
+            for i in range(spans_text.count()):
+                text = (spans_text.nth(i).text_content() or "").strip()
+                if text and text.lower() not in ["loading", "undefined", "null"]:
+                    return text
         except Exception:
             pass
         return "Unknown Device"

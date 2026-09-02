@@ -372,8 +372,7 @@ class ControlsPage(BasePage):
             card = cards.nth(i)
             if not card.is_visible():
                 continue
-            name_el = card.locator(".card_text_content span[title], p span[title]").first
-            name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+            name = self._get_device_name(card)
             
             card_json = self._get_checkbox_json(card)
             card_text = (card.text_content() or "").lower()
@@ -666,8 +665,7 @@ class ControlsPage(BasePage):
             card = cards.nth(i)
             if not card.is_visible():
                 continue
-            name_el = card.locator(".card_text_content span[title]").first
-            name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+            name = self._get_device_name(card)
             
             card_json = self._get_checkbox_json(card)
             if not self.is_card_participating(card, card_json):
@@ -703,8 +701,7 @@ class ControlsPage(BasePage):
                 card = cards.nth(i)
                 if not card.is_visible():
                     continue
-                name_el = card.locator(".card_text_content span[title]").first
-                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                name = self._get_device_name(card)
                 
                 # Exclude if it was already enabled initially
                 was_disabled = initial_states.get(name, "disabled") == "disabled"
@@ -783,8 +780,7 @@ class ControlsPage(BasePage):
                 card = cards.nth(i)
                 if not card.is_visible():
                     continue
-                name_el = card.locator(".card_text_content span[title]").first
-                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                name = self._get_device_name(card)
                 
                 # Exclude if it was already disabled initially
                 was_enabled = initial_states.get(name, "enabled") == "enabled"
@@ -859,8 +855,7 @@ class ControlsPage(BasePage):
                 if not card.is_visible():
                     continue
                 
-                name_el = card.locator(".card_text_content span[title]").first
-                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                name = self._get_device_name(card)
                 card_os = self._get_card_os_type(card, name)
                 card_text = (card.text_content() or "").lower()
                 

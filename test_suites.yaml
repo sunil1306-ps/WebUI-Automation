@@ -7,20 +7,20 @@ sanity:
   description: "P0 Sanity Core Suite (Matches QA Automation Sheet2 CSV)"
   browser: "firefox"
   tests:
-    # Configuration
+    # Configuration (WPA2)
     - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
       params: { security: "WPA2", label: "WPA2" }
 
     # Controls
-    - node_id: "tests/controls/test_android_controls.py::TestAndroidControls::test_screen_mirror"
-    - node_id: "tests/controls/test_android_controls.py::TestAndroidControls::test_uninstall_app"
-    - node_id: "tests/controls/test_android_controls.py::TestAndroidControls::test_install_app"
-    - node_id: "tests/controls/test_android_controls.py::TestAndroidControls::test_stop_app"
-    - node_id: "tests/controls/test_android_controls.py::TestAndroidControls::test_start_app"
-    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_01_reboot_devices"
-    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_02_disable_wifi"
-    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_03_enable_wifi"
-    - node_id: "tests/controls/test_device_controls.py::TestDeviceControls::test_clear_wifi"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_01_screen_mirror_android"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_02_remove_app_on_android"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_03_install_app_on_android"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_04_stop_app_on_android"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_05_start_app_on_android"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_06_reboot_all_devices"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_07_disable_wifi_all_os_types"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_08_enable_wifi_all_os_types"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_09_clear_wifi_all_os_types"
 
 regression:
   description: "Full P0 Regression Suite (Matches QA Automation Regression CSV)"

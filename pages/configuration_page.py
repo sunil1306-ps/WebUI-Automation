@@ -257,29 +257,23 @@ class ConfigurationPage(BasePage):
 
     def _is_card_participating(self, card, card_json: dict = None) -> bool:
         """
-        Determines whether a device card participated / is active & selectable for testing.
-        Phantom / Down unselectable cards (e.g. disabled Select button, pointer-events:none) are excluded.
+        Determines whether a device card is a real participating card vs a Phantom / Unselectable card.
+        Only true phantom cards (station_phantom/timed-out or disabled selection button) are excluded.
+        Real devices whose Wi-Fi is disconnected/down are participating devices (evaluated as Failed if not connected).
         """
         try:
-            # 1. Check if card label or button has disabled state
-            select_label = card.locator("label.btn, button.btn, label[for]")
-            for i in range(select_label.count()):
-                lbl = select_label.nth(i)
-                style = (lbl.get_attribute("style") or "").lower()
-                classes = (lbl.get_attribute("class") or "").lower()
-                disabled_attr = lbl.get_attribute("disabled")
-                if disabled_attr is not None or "disabled" in classes or "pointer-events:none" in style.replace(" ", ""):
-                    return False
-
-            # 2. Check hidden checkbox input disabled state
+            # 1. Check if hidden checkbox input or select button is explicitly disabled
             chk = card.locator("input.btn-check, input[type='checkbox']")
-            if chk.count() > 0:
-                if chk.first.get_attribute("disabled") is not None:
-                    return False
+            if chk.count() > 0 and chk.first.get_attribute("disabled") is not None:
+                return False
 
-            # 3. Check JSON payload station_up / down flags
+            select_label = card.locator("label.btn[disabled], button.btn[disabled], label.btn-disabled")
+            if select_label.count() > 0:
+                return False
+
+            # 2. Check JSON payload phantom / timed-out flags (NOT station_down)
             if card_json:
-                if card_json.get("down") and not card_json.get("station_up"):
+                if card_json.get("phantom") in [True, "true"] or card_json.get("station_phantom") in [True, "true"] or card_json.get("timed-out") in [True, "true"]:
                     return False
         except Exception:
             pass

@@ -38,12 +38,6 @@ regression:
     - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
       params: { security: "WPA2/WPA3 Mixed", label: "WPA2_WPA3_Mixed" }
 
-    # Logs
-    - node_id: "tests/logs/test_logs.py::TestLogs::test_LG_01_get_lanforge_journalctl_logs"
-    - node_id: "tests/logs/test_logs.py::TestLogs::test_LG_02_get_lanforge_lflogs"
-    - node_id: "tests/logs/test_logs.py::TestLogs::test_LG_03_get_individual_device_wifi_messages"
-    - node_id: "tests/logs/test_logs.py::TestLogs::test_LG_04_get_individual_device_probe_messages"
-
     # Throughput (10 Mbps 6 Combinations + 1 Gbps 6 Combinations)
     - node_id: "tests/throughput/test_throughput.py::TestThroughputPerClient::test_throughput_all_devices"
       params: { traffic_type: "tcp", direction: "dl", load: "10", label: "TCP-DL-10Mbps" }

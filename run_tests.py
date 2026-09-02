@@ -32,6 +32,7 @@ def main():
     parser.add_argument("--browser", default="firefox", help="Browser to use (default: firefox)")
     parser.add_argument("--alluredir", default="allure-results", help="Allure results output directory (default: allure-results)")
     parser.add_argument("--extra-args", default="", help="Extra Pytest arguments")
+    parser.add_argument("--no-serve", action="store_true", help="Do not automatically launch Allure report server after test completion")
     args = parser.parse_args()
 
     suites_data = load_suites_config("test_suites.yaml")
@@ -94,30 +95,31 @@ def main():
 
     result = subprocess.run(cmd)
 
-    # Post-Test Report Generation
+    # Post-Test Report Generation & Automatic Direct Allure Opening
     print("\n" + "=" * 80)
-    print("       POST-TEST REPORT GENERATION")
+    print("       LAUNCHING INTERACTIVE ALLURE REPORT")
     print("=" * 80)
 
+    # Automatically generate allure-report folder
     try:
-        sub_gen = subprocess.run(["allure", "generate", args.alluredir, "-o", "allure-report", "--clean"], capture_output=True, text=True)
-        if sub_gen.returncode == 0:
-            print("[PASS] Generated Allure report directory: allure-report/")
-        else:
-            print(f"[INFO] Allure CLI notice: {sub_gen.stderr.strip()}")
-    except Exception as e:
-        print(f"[INFO] Report generation notice: {e}")
+        subprocess.run(["allure", "generate", args.alluredir, "-o", "allure-report", "--clean"], capture_output=True, text=True)
+    except Exception:
+        pass
 
-    standalone_py_report = os.path.abspath("reports/standalone_report.html")
-    if os.path.exists(standalone_py_report):
-        print("\n✅ SINGLE-FILE REPORT (Double-click to open directly in any browser, zero commands needed):")
-        print(f"👉 file://{standalone_py_report}\n")
-
-    allure_report_dir = os.path.abspath("allure-report")
-    if os.path.exists(allure_report_dir):
-        print("📊 ALLURE DASHBOARD (To view interactive Allure UI without browser CORS fetch errors):")
-        print(f"👉 Option 1 (Recommended): allure serve {args.alluredir}")
-        print(f"👉 Option 2 (Local Server): cd allure-report && python3 -m http.server 8080\n")
+    if not args.no_serve:
+        print("[INFO] Opening full interactive Allure Dashboard directly in browser...")
+        try:
+            subprocess.run(["allure", "serve", args.alluredir])
+        except FileNotFoundError:
+            # Fallback to local python server if allure CLI is not in PATH
+            if os.path.exists("allure-report"):
+                import webbrowser
+                allure_dir = os.path.abspath("allure-report")
+                os.chdir(allure_dir)
+                webbrowser.open("http://localhost:8080")
+                subprocess.run([sys.executable, "-m", "http.server", "8080"])
+    else:
+        print(f"[INFO] Allure report generated. Run 'python open_report.py' anytime to view.")
 
     sys.exit(result.returncode)
 

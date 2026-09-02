@@ -25,10 +25,16 @@ This framework provides an end-to-end, hands-free automation solution for testin
    - [14. Ping Latency Configuration](#14-ping-latency-configuration)
    - [15. Mixed Traffic Performance Configuration](#15-mixed-traffic-performance-configuration)
    - [16. Port Reset Performance Configuration](#16-port-reset-performance-configuration)
-3. [💻 Comprehensive Test Execution Commands (Module-by-Module)](#-comprehensive-test-execution-commands-module-by-module)
-4. [🎯 Pytest Markers & Keyword Filtering Guide](#-pytest-markers--keyword-filtering-guide)
-5. [🔄 Iterative & Repeated Test Execution Guide](#-iterative--repeated-test-execution-guide)
-6. [📊 Dedicated Allure Report Guide (Run, Generate, Serve, Save & View Later)](#-dedicated-allure-report-guide-run-generate-serve-save--view-later)
+3. [🚀 Single-Command Test Suite Runner (Sanity, Regression & Custom Suites)](#-single-command-test-suite-runner-sanity-regression--custom-suites)
+   - [1. Running Pre-Configured Test Suites](#1-running-pre-configured-test-suites)
+   - [2. Auto-Opening Interactive Allure Reports](#2-auto-opening-interactive-allure-reports)
+   - [3. Re-Opening Reports Anytime (`open_report.py`)](#3-re-opening-reports-anytime-open_reportpy)
+   - [4. How to Add a New Test Entry to an Existing Suite](#4-how-to-add-a-new-test-entry-to-an-existing-suite)
+   - [5. How to Create a Brand New Custom Test Suite](#5-how-to-create-a-brand-new-custom-test-suite)
+4. [💻 Comprehensive Test Execution Commands (Module-by-Module)](#-comprehensive-test-execution-commands-module-by-module)
+5. [🎯 Pytest Markers & Keyword Filtering Guide](#-pytest-markers--keyword-filtering-guide)
+6. [🔄 Iterative & Repeated Test Execution Guide](#-iterative--repeated-test-execution-guide)
+7. [📊 Dedicated Allure Report Guide (Run, Generate, Serve, Save & View Later)](#-dedicated-allure-report-guide-run-generate-serve-save--view-later)
 
 ---
 
@@ -414,6 +420,120 @@ port_reset:
 
 - **`reset_counts`** *(EDITABLE)*: Number of consecutive interface reset cycles to trigger (e.g. `"5"`).
 - **`reset_intervals_seconds`** *(EDITABLE)*: Delay interval between resets in seconds (e.g. `"10"`).
+
+---
+
+## 🚀 Single-Command Test Suite Runner (Sanity, Regression & Custom Suites)
+
+The framework includes a high-level, single-command runner script (`run_tests.py`) that reads pre-configured test suite bundles from **`test_suites.yaml`**. 
+
+This eliminates the need to remember complex `-k` or `-m` Pytest flags and guarantees that **only the exact test cases and parameter combinations specified in your QA CSV sheets are executed**.
+
+---
+
+### 1. Running Pre-Configured Test Suites
+
+Run entire suites with a single, simple command:
+
+```bash
+# 1. Run the P0 Sanity Core Suite (Matches QA Automation Sheet2 CSV):
+python run_tests.py --suite sanity
+
+# 2. Run the Full P0 Regression Suite (Matches QA Automation Regression CSV):
+python run_tests.py --suite regression
+
+# 3. Pass custom browser option (default: firefox):
+python run_tests.py --suite sanity --browser firefox
+```
+
+---
+
+### 2. Auto-Opening Interactive Allure Reports
+
+When `run_tests.py` completes execution, it **automatically launches the interactive Allure Dashboard** directly in your default web browser!
+
+- Automatically compiles raw test data into the Allure report format.
+- Spins up an internal local server to avoid browser CORS/fetch security errors (`file://` restriction).
+- *(Optional)* To disable automatic browser opening after long runs, pass `--no-serve`:
+  ```bash
+  python run_tests.py --suite regression --no-serve
+  ```
+
+---
+
+### 3. Re-Opening Reports Anytime (`open_report.py`)
+
+If you want to re-open the interactive Allure Report at any time later without re-running the test suite, run:
+
+```bash
+python open_report.py
+```
+
+This immediately opens the interactive Allure Dashboard in your web browser.
+
+---
+
+### 4. How to Add a New Test Entry to an Existing Suite
+
+To add a new test case or specific parameter combination to `sanity` or `regression`, open `test_suites.yaml` and add an entry under the `tests:` array for that suite:
+
+#### Example A: Adding a simple test without specific parameters
+```yaml
+sanity:
+  description: "P0 Sanity Core Suite"
+  browser: "firefox"
+  tests:
+    # Add your new test function node_id:
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_06_reboot_all_devices"
+```
+
+#### Example B: Adding a test case with a specific parameter variation
+```yaml
+regression:
+  description: "Full P0 Regression Suite"
+  browser: "firefox"
+  tests:
+    # Add a throughput test entry targeting a specific parameter combination label:
+    - node_id: "tests/throughput/test_throughput.py::TestThroughputPerClient::test_throughput_all_devices"
+      params: { traffic_type: "tcp", direction: "dl", load: "10", label: "TCP_DL_10Mbps" }
+```
+
+> [!NOTE]
+> Ensure `label` matches the parameter ID label generated in `utils/config.py` (e.g. `WPA2`, `TCP_DL_10Mbps`, `DASH`, `Google`).
+
+---
+
+### 5. How to Create a Brand New Custom Test Suite
+
+You can easily define your own custom test suite bundles (e.g. `smoke`, `overnight`, `interop_only`) in `test_suites.yaml`:
+
+1. Open `test_suites.yaml`.
+2. Add a new top-level suite block:
+
+```yaml
+smoke:
+  description: "Quick 2-minute Smoke Test Suite"
+  browser: "firefox"
+  tests:
+    - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
+      params: { security: "WPA2", label: "WPA2" }
+    - node_id: "tests/ping/test_ping.py::TestPing::test_ping_all_devices"
+
+overnight:
+  description: "Long-Duration Stability Suite"
+  browser: "firefox"
+  tests:
+    - node_id: "tests/mixed_traffic/test_mixed_traffic.py::TestMixedTraffic::test_mixed_traffic_all_devices"
+    - node_id: "tests/throughput/test_throughput.py::TestThroughputIntended::test_throughput_all_devices"
+      params: { traffic_type: "tcp", direction: "dl", load: "1000", label: "TCP_DL_1000Mbps" }
+```
+
+3. Run your new custom suite with `run_tests.py`:
+
+```bash
+python run_tests.py --suite smoke
+python run_tests.py --suite overnight
+```
 
 ---
 

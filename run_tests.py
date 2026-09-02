@@ -55,25 +55,29 @@ def main():
         sys.exit(1)
 
     target_nodes = []
+    k_expressions = []
 
     for entry in test_entries:
         if isinstance(entry, str):
             target_nodes.append(entry)
+            func_name = entry.split("::")[-1]
+            k_expressions.append(func_name)
         elif isinstance(entry, dict):
             node_id = entry.get("node_id")
             params = entry.get("params", {})
             if node_id:
+                target_nodes.append(node_id)
                 label = params.get("label") or params.get("security")
                 if label:
-                    # Construct exact parameterized node string: path/file.py::Class::func[browser-label]
-                    param_label = str(label).replace(" ", "_").replace("/", "_")
-                    param_node = f"{node_id}[{args.browser}-{param_label}]"
-                    target_nodes.append(param_node)
+                    k_str = str(label).replace(" ", "_").replace("/", "_")
+                    k_expressions.append(k_str)
                 else:
-                    target_nodes.append(node_id)
+                    func_name = node_id.split("::")[-1]
+                    k_expressions.append(func_name)
 
-    # Deduplicate node IDs
+    # Deduplicate node IDs and keywords
     unique_nodes = list(dict.fromkeys(target_nodes))
+    unique_keywords = list(dict.fromkeys(k_expressions))
 
     cmd = [
         sys.executable,
@@ -87,6 +91,10 @@ def main():
         "-v",
         "-s",
     ]
+
+    if unique_keywords:
+        k_query = " or ".join(unique_keywords)
+        cmd.extend(["-k", k_query])
 
     if args.extra_args:
         cmd.extend(args.extra_args.split())

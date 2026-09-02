@@ -6,4 +6,5 @@ pytest-xdist==3.6.1
 pytest-repeat==0.9.3
 python-dotenv==1.0.1
 allure-pytest==2.13.5
+allure-combine==1.0.11
 pyyaml==6.0.2

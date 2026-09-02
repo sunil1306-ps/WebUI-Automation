@@ -40,43 +40,43 @@ regression:
 
     # Throughput (10 Mbps 6 Combinations + 1 Gbps 6 Combinations)
     - node_id: "tests/throughput/test_throughput.py::TestThroughputPerClient::test_throughput_all_devices"
-      params: { traffic_type: "tcp", direction: "dl", load: "10", label: "TCP-DL-10Mbps" }
+      params: { traffic_type: "tcp", direction: "dl", load: "10", label: "TCP_DL_10Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputPerClient::test_throughput_all_devices"
-      params: { traffic_type: "tcp", direction: "ul", load: "10", label: "TCP-UL-10Mbps" }
+      params: { traffic_type: "tcp", direction: "ul", load: "10", label: "TCP_UL_10Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputPerClient::test_throughput_all_devices"
-      params: { traffic_type: "tcp", direction: "bi", load: "10", label: "TCP-Bi-10Mbps" }
+      params: { traffic_type: "tcp", direction: "bi", load: "10", label: "TCP_BI_10Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputPerClient::test_throughput_all_devices"
-      params: { traffic_type: "udp", direction: "dl", load: "10", label: "UDP-DL-10Mbps" }
+      params: { traffic_type: "udp", direction: "dl", load: "10", label: "UDP_DL_10Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputPerClient::test_throughput_all_devices"
-      params: { traffic_type: "udp", direction: "ul", load: "10", label: "UDP-UL-10Mbps" }
+      params: { traffic_type: "udp", direction: "ul", load: "10", label: "UDP_UL_10Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputPerClient::test_throughput_all_devices"
-      params: { traffic_type: "udp", direction: "bi", load: "10", label: "UDP-Bi-10Mbps" }
+      params: { traffic_type: "udp", direction: "bi", load: "10", label: "UDP_BI_10Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputIntended::test_throughput_all_devices"
-      params: { traffic_type: "tcp", direction: "dl", load: "1000", label: "TCP-DL-1Gbps" }
+      params: { traffic_type: "tcp", direction: "dl", load: "1000", label: "TCP_DL_1000Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputIntended::test_throughput_all_devices"
-      params: { traffic_type: "tcp", direction: "ul", load: "1000", label: "TCP-UL-1Gbps" }
+      params: { traffic_type: "tcp", direction: "ul", load: "1000", label: "TCP_UL_1000Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputIntended::test_throughput_all_devices"
-      params: { traffic_type: "tcp", direction: "bi", load: "1000", label: "TCP-Bi-1Gbps" }
+      params: { traffic_type: "tcp", direction: "bi", load: "1000", label: "TCP_BI_1000Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputIntended::test_throughput_all_devices"
-      params: { traffic_type: "udp", direction: "dl", load: "1000", label: "UDP-DL-1Gbps" }
+      params: { traffic_type: "udp", direction: "dl", load: "1000", label: "UDP_DL_1000Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputIntended::test_throughput_all_devices"
-      params: { traffic_type: "udp", direction: "ul", load: "1000", label: "UDP-UL-1Gbps" }
+      params: { traffic_type: "udp", direction: "ul", load: "1000", label: "UDP_UL_1000Mbps" }
     - node_id: "tests/throughput/test_throughput.py::TestThroughputIntended::test_throughput_all_devices"
-      params: { traffic_type: "udp", direction: "bi", load: "1000", label: "UDP-Bi-1Gbps" }
+      params: { traffic_type: "udp", direction: "bi", load: "1000", label: "UDP_BI_1000Mbps" }
 
     # Interoperability (6 Combinations)
     - node_id: "tests/interop/test_interop.py::TestInterop::test_interoperability_all_devices"
-      params: { traffic_type: "tcp", direction: "dl", load: "10", label: "TCP-DL" }
+      params: { traffic_type: "tcp", direction: "dl", load: "10", label: "TCP_DL" }
     - node_id: "tests/interop/test_interop.py::TestInterop::test_interoperability_all_devices"
-      params: { traffic_type: "tcp", direction: "ul", load: "10", label: "TCP-UL" }
+      params: { traffic_type: "tcp", direction: "ul", load: "10", label: "TCP_UL" }
     - node_id: "tests/interop/test_interop.py::TestInterop::test_interoperability_all_devices"
-      params: { traffic_type: "tcp", direction: "bi", load: "10", label: "TCP-Bi" }
+      params: { traffic_type: "tcp", direction: "bi", load: "10", label: "TCP_BI" }
     - node_id: "tests/interop/test_interop.py::TestInterop::test_interoperability_all_devices"
-      params: { traffic_type: "udp", direction: "dl", load: "10", label: "UDP-DL" }
+      params: { traffic_type: "udp", direction: "dl", load: "10", label: "UDP_DL" }
     - node_id: "tests/interop/test_interop.py::TestInterop::test_interoperability_all_devices"
-      params: { traffic_type: "udp", direction: "ul", load: "10", label: "UDP-UL" }
+      params: { traffic_type: "udp", direction: "ul", load: "10", label: "UDP_UL" }
     - node_id: "tests/interop/test_interop.py::TestInterop::test_interoperability_all_devices"
-      params: { traffic_type: "udp", direction: "bi", load: "10", label: "UDP-Bi" }
+      params: { traffic_type: "udp", direction: "bi", load: "10", label: "UDP_BI" }
 
     # Real Browser
     - node_id: "tests/real_browser/test_real_browser.py::TestRealBrowser::test_real_browser_all_devices"
@@ -86,23 +86,23 @@ regression:
     - node_id: "tests/video_streaming/test_video_streaming.py::TestVideoStreaming::test_video_streaming_android"
       params: { media_source: "dash", label: "DASH" }
     - node_id: "tests/video_streaming/test_video_streaming.py::TestVideoStreaming::test_video_streaming_android"
-      params: { media_source: "progressive", label: "Progressive" }
+      params: { media_source: "progressive", label: "PROGRESSIVE" }
     - node_id: "tests/video_streaming/test_video_streaming.py::TestVideoStreaming::test_video_streaming_android"
       params: { media_source: "hls", label: "HLS" }
 
     # QoS (6 Combinations)
     - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
-      params: { traffic_type: "tcp", direction: "dl", label: "TCP-DL-QoS" }
+      params: { traffic_type: "tcp", direction: "dl", label: "TCP_DL" }
     - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
-      params: { traffic_type: "tcp", direction: "ul", label: "TCP-UL-QoS" }
+      params: { traffic_type: "tcp", direction: "ul", label: "TCP_UL" }
     - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
-      params: { traffic_type: "tcp", direction: "bi", label: "TCP-Bi-QoS" }
+      params: { traffic_type: "tcp", direction: "bi", label: "TCP_BI" }
     - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
-      params: { traffic_type: "udp", direction: "dl", label: "UDP-DL-QoS" }
+      params: { traffic_type: "udp", direction: "dl", label: "UDP_DL" }
     - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
-      params: { traffic_type: "udp", direction: "ul", label: "UDP-UL-QoS" }
+      params: { traffic_type: "udp", direction: "ul", label: "UDP_UL" }
     - node_id: "tests/qos/test_qos.py::TestQoS::test_qos_all_devices"
-      params: { traffic_type: "udp", direction: "bi", label: "UDP-Bi-QoS" }
+      params: { traffic_type: "udp", direction: "bi", label: "UDP_BI" }
 
     # Ping
     - node_id: "tests/ping/test_ping.py::TestPing::test_ping_all_devices"

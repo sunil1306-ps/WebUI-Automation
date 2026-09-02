@@ -94,41 +94,30 @@ def main():
 
     result = subprocess.run(cmd)
 
-    # Post-Test Report Generation: Generate single-file standalone Allure HTML report
+    # Post-Test Report Generation
     print("\n" + "=" * 80)
-    print("       POST-TEST REPORT GENERATION (SINGLE-FILE STANDALONE HTML)")
+    print("       POST-TEST REPORT GENERATION")
     print("=" * 80)
 
     try:
-        # 1. Generate standard Allure Report folder
         sub_gen = subprocess.run(["allure", "generate", args.alluredir, "-o", "allure-report", "--clean"], capture_output=True, text=True)
         if sub_gen.returncode == 0:
             print("[PASS] Generated Allure report directory: allure-report/")
-            
-            # 2. Combine into single standalone HTML file using allure-combine
-            try:
-                import allure_combine
-                allure_combine.combine("allure-report")
-                single_html = os.path.abspath("allure-report/complete.html")
-                print(f"\n[PASS] Single-File Standalone Allure Report generated!")
-                print(f"👉 OPEN IN BROWSER (NO COMMANDS NEEDED): {single_html}\n")
-            except Exception as e:
-                # Fallback CLI invocation for allure-combine
-                sub_comb = subprocess.run(["allure-combine", "allure-report"], capture_output=True, text=True)
-                if sub_comb.returncode == 0:
-                    single_html = os.path.abspath("allure-report/complete.html")
-                    print(f"\n[PASS] Single-File Standalone Allure Report generated!")
-                    print(f"👉 OPEN IN BROWSER (NO COMMANDS NEEDED): {single_html}\n")
-                else:
-                    print(f"[INFO] Installed allure-combine to package standalone HTML ({e}).")
         else:
-            print(f"[INFO] Allure CLI not found or returned error: {sub_gen.stderr.strip()}")
+            print(f"[INFO] Allure CLI notice: {sub_gen.stderr.strip()}")
     except Exception as e:
-        print(f"[INFO] Report generation completed: {e}")
+        print(f"[INFO] Report generation notice: {e}")
 
     standalone_py_report = os.path.abspath("reports/standalone_report.html")
     if os.path.exists(standalone_py_report):
-        print(f"👉 Pytest Standalone HTML Report: {standalone_py_report}\n")
+        print("\n✅ SINGLE-FILE REPORT (Double-click to open directly in any browser, zero commands needed):")
+        print(f"👉 file://{standalone_py_report}\n")
+
+    allure_report_dir = os.path.abspath("allure-report")
+    if os.path.exists(allure_report_dir):
+        print("📊 ALLURE DASHBOARD (To view interactive Allure UI without browser CORS fetch errors):")
+        print(f"👉 Option 1 (Recommended): allure serve {args.alluredir}")
+        print(f"👉 Option 2 (Local Server): cd allure-report && python3 -m http.server 8080\n")
 
     sys.exit(result.returncode)
 

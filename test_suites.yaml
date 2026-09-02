@@ -10,6 +10,7 @@ sanity:
     # Configuration (WPA2)
     - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
       params: { security: "WPA2", label: "WPA2" }
+      repeat: 3
 
     # Controls
     - node_id: "tests/controls/test_controls.py::TestControls::test_CT_01_screen_mirror_android"

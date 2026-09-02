@@ -31,6 +31,7 @@ def main():
     parser.add_argument("--suite", choices=["sanity", "regression"], required=True, help="Suite to run: sanity or regression")
     parser.add_argument("--browser", default="firefox", help="Browser to use (default: firefox)")
     parser.add_argument("--alluredir", default="allure-results", help="Allure results output directory (default: allure-results)")
+    parser.add_argument("--repeat", type=int, default=None, help="Global repeat count for all tests in suite (e.g. --repeat 3)")
     parser.add_argument("--extra-args", default="", help="Extra Pytest arguments")
     parser.add_argument("--no-serve", action="store_true", help="Do not automatically launch Allure report server after test completion")
     args = parser.parse_args()
@@ -46,62 +47,73 @@ def main():
     print(f"       RUNNING SUITE: {args.suite.upper()}")
     print(f"       Description  : {suite_cfg.get('description', 'N/A')}")
     print(f"       Browser      : {args.browser}")
+    if args.repeat:
+        print(f"       Global Repeat: {args.repeat}x per test")
     print("=" * 80 + "\n")
 
-    # Collect test targets
+    # Collect test entries and repeat requirements
     test_entries = suite_cfg.get("tests", [])
     if not test_entries:
         print(f"[ERROR] No tests defined for suite '{args.suite}'.")
         sys.exit(1)
 
-    target_nodes = []
-    k_expressions = []
+    # Group test items by repeat count (repeat_count -> [(node_id, keyword)])
+    batches = {}
 
     for entry in test_entries:
         if isinstance(entry, str):
-            target_nodes.append(entry)
+            node_id = entry
             func_name = entry.split("::")[-1]
-            k_expressions.append(func_name)
+            rep = args.repeat or 1
+            batches.setdefault(rep, []).append((node_id, func_name))
         elif isinstance(entry, dict):
             node_id = entry.get("node_id")
             params = entry.get("params", {})
+            rep = args.repeat or entry.get("repeat") or params.get("repeat") or 1
+            rep = int(rep)
             if node_id:
-                target_nodes.append(node_id)
                 label = params.get("label") or params.get("security")
                 if label:
                     k_str = str(label).replace(" ", "_").replace("/", "_")
-                    k_expressions.append(k_str)
+                    batches.setdefault(rep, []).append((node_id, k_str))
                 else:
                     func_name = node_id.split("::")[-1]
-                    k_expressions.append(func_name)
+                    batches.setdefault(rep, []).append((node_id, func_name))
 
-    # Deduplicate node IDs and keywords
-    unique_nodes = list(dict.fromkeys(target_nodes))
-    unique_keywords = list(dict.fromkeys(k_expressions))
+    overall_exit_code = 0
 
-    cmd = [
-        sys.executable,
-        "-m",
-        "pytest",
-        *unique_nodes,
-        f"--browser={args.browser}",
-        f"--alluredir={args.alluredir}",
-        "--html=reports/standalone_report.html",
-        "--self-contained-html",
-        "-v",
-        "-s",
-    ]
+    for rep_count, items in batches.items():
+        nodes = list(dict.fromkeys([item[0] for item in items]))
+        keywords = list(dict.fromkeys([item[1] for item in items]))
 
-    if unique_keywords:
-        k_query = " or ".join(unique_keywords)
-        cmd.extend(["-k", k_query])
+        cmd = [
+            sys.executable,
+            "-m",
+            "pytest",
+            *nodes,
+            f"--browser={args.browser}",
+            f"--alluredir={args.alluredir}",
+            "--html=reports/standalone_report.html",
+            "--self-contained-html",
+            "-v",
+            "-s",
+        ]
 
-    if args.extra_args:
-        cmd.extend(args.extra_args.split())
+        if rep_count > 1:
+            cmd.extend([f"--count={rep_count}"])
 
-    print(f"[INFO] Executing Pytest command:\n{' '.join(cmd)}\n")
+        if keywords:
+            k_query = " or ".join(keywords)
+            cmd.extend(["-k", k_query])
 
-    result = subprocess.run(cmd)
+        if args.extra_args:
+            cmd.extend(args.extra_args.split())
+
+        print(f"[INFO] Executing Pytest command (Repeat Count: {rep_count}x):\n{' '.join(cmd)}\n")
+
+        res = subprocess.run(cmd)
+        if res.returncode != 0:
+            overall_exit_code = res.returncode
 
     # Post-Test Report Generation & Automatic Direct Allure Opening
     print("\n" + "=" * 80)
@@ -129,7 +141,7 @@ def main():
     else:
         print(f"[INFO] Allure report generated. Run 'python open_report.py' anytime to view.")
 
-    sys.exit(result.returncode)
+    sys.exit(overall_exit_code)
 
 
 if __name__ == "__main__":

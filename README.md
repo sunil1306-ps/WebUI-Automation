@@ -498,8 +498,23 @@ regression:
       params: { traffic_type: "tcp", direction: "dl", load: "10", label: "TCP_DL_10Mbps" }
 ```
 
-> [!NOTE]
-> Ensure `label` matches the parameter ID label generated in `utils/config.py` (e.g. `WPA2`, `TCP_DL_10Mbps`, `DASH`, `Google`).
+#### Example C: Repeating a specific test case multiple times directly in `test_suites.yaml`
+```yaml
+sanity:
+  description: "P0 Sanity Core Suite"
+  browser: "firefox"
+  tests:
+    # Run WPA2 Wi-Fi Configuration 3 consecutive times:
+    - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
+      params: { security: "WPA2", label: "WPA2" }
+      repeat: 3
+```
+
+> [!TIP]
+> **Global Repeat via CLI**: You can also repeat ALL test cases in a suite $N$ times by passing `--repeat N` to `run_tests.py`:
+> ```bash
+> python run_tests.py --suite sanity --repeat 3
+> ```
 
 ---
 

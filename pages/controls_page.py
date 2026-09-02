@@ -596,6 +596,58 @@ class ControlsPage(BasePage):
             self.log(f"[INFO] App not yet uninstalled on all devices. Still installed on {len(still_installed)} devices. Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             time.sleep(5)
 
+    def _get_adb_app_process_status(self, package_name: str = None) -> dict:
+        """
+        Queries attached ADB devices to determine if the target app package is running/opened.
+        Returns a dict mapping serial -> {"model": str, "is_running": bool, "pid": str, "is_foreground": bool, "status_text": str}
+        """
+        package_name = package_name or Config.PACKAGE_NAME
+        results = {}
+        devices = self._get_adb_devices()
+        for dev in devices:
+            serial = dev["serial"]
+            model = dev["model"]
+            is_running = False
+            pid_str = ""
+            is_foreground = False
+            try:
+                # 1. Check process ID via pidof
+                res_pid = subprocess.run(["adb", "-s", serial, "shell", "pidof", package_name], capture_output=True, text=True, timeout=5)
+                if res_pid.returncode == 0 and res_pid.stdout.strip():
+                    is_running = True
+                    pid_str = res_pid.stdout.strip().split()[0]
+                else:
+                    # Fallback pgrep
+                    res_pg = subprocess.run(["adb", "-s", serial, "shell", "pgrep", "-f", package_name], capture_output=True, text=True, timeout=5)
+                    if res_pg.returncode == 0 and res_pg.stdout.strip():
+                        is_running = True
+                        pid_str = res_pg.stdout.strip().split()[0]
+
+                # 2. Check foreground window focus via dumpsys window
+                if is_running:
+                    res_win = subprocess.run(["adb", "-s", serial, "shell", "dumpsys window"], capture_output=True, text=True, timeout=5)
+                    if package_name in res_win.stdout:
+                        is_foreground = True
+
+                if is_running and is_foreground:
+                    status_text = f"App Open & Running in Foreground (PID {pid_str})"
+                elif is_running:
+                    status_text = f"App Open & Running in Background (PID {pid_str})"
+                else:
+                    status_text = "App Not Open & Not Running"
+
+            except Exception as e:
+                status_text = f"ADB Check Error: {e}"
+
+            results[serial] = {
+                "model": model,
+                "is_running": is_running,
+                "pid": pid_str,
+                "is_foreground": is_foreground,
+                "status_text": status_text
+            }
+        return results
+
     def _get_card_os_type(self, card, name: str) -> str:
         """Helper to determine OS type of card (windows, linux, mac, android)."""
         # 1. Check img src
@@ -911,6 +963,8 @@ class ControlsPage(BasePage):
         """
         Validate that the interop application is running across active participating Android device cards.
         Polls the card UI text for "App Running" for up to timeout_sec.
+        Main Pass/Fail validation remains based on WebUI Card Text ("App Running").
+        Additionally logs and reports live ADB process status (App Open/Running vs Not Open).
         """
         self.log("[INFO] Validating App Started status on active WebUI cards...")
         start_time = time.monotonic()
@@ -929,8 +983,7 @@ class ControlsPage(BasePage):
                 card = cards.nth(i)
                 if not card.is_visible():
                     continue
-                name_el = card.locator(".card_text_content span[title]").first
-                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                name = self._get_device_name(card)
                 
                 card_json = self._get_checkbox_json(card)
                 if not self.is_card_participating(card, card_json):
@@ -945,20 +998,48 @@ class ControlsPage(BasePage):
                     failed_devices.append(name)
             
             target_expected = header_counts['android'] or header_counts['total'] or participating_count
-
-            if passed_count == target_expected and target_expected > 0:
-                self.log(f"[PASS] All {passed_count}/{target_expected} participating devices successfully verified in 'App Running' state!")
-                return True
-                
             elapsed = time.monotonic() - start_time
-            if elapsed >= timeout_sec:
-                self.log(f"\n=== APP STARTED FAILURE SUMMARY ===")
-                self.log(f"Header Selected Count: Total={header_counts['total']} (Android={header_counts['android']})")
-                self.log(f"Passed Devices Count : {passed_count}/{target_expected}")
-                self.log(f"Failed Devices List  : {failed_devices}")
-                self.log(f"Phantom Excluded List: {phantom_devices}")
-                self.log(f"===================================\n")
-                raise AssertionError(f"App failed to start on: {failed_devices} after {timeout_sec}s")
+
+            if (passed_count == target_expected and target_expected > 0) or elapsed >= timeout_sec:
+                # Query live ADB process status for summary log & report
+                adb_status = self._get_adb_app_process_status()
+                
+                self.log("\n=== APP STARTED VALIDATION SUMMARY ===")
+                self.log(f"Header Selected Count : Total={header_counts['total']} (Android={header_counts['android']})")
+                self.log(f"WebUI Verified Count  : {passed_count}/{target_expected} ('App Running')")
+                if failed_devices:
+                    self.log(f"WebUI Failed List     : {failed_devices}")
+                if phantom_devices:
+                    self.log(f"Phantom Excluded List : {phantom_devices}")
+
+                if adb_status:
+                    self.log("\n--- Live ADB Process Status (Informational) ---")
+                    for serial, info in adb_status.items():
+                        self.log(f"  * {info['model']} ({serial}): {info['status_text']}")
+                self.log("=======================================\n")
+
+                try:
+                    from utils.allure_helper import AllureHelper
+                    md_table = "### 📊 App Started Validation Summary\n\n"
+                    md_table += "| Device Model / Name | WebUI Card Status | ADB Process Status |\n"
+                    md_table += "| :--- | :--- | :--- |\n"
+                    if adb_status:
+                        for serial, info in adb_status.items():
+                            webui_st = "App Running" if info['is_running'] else "App Stopped / Pending"
+                            md_table += f"| `{info['model']}` | `{webui_st}` | `{info['status_text']}` |\n"
+                    else:
+                        md_table += f"| `WebUI Cards ({passed_count}/{target_expected})` | `App Running` | `WebUI Verified` |\n"
+                    AllureHelper.attach_markdown("App Started Validation Summary", md_table)
+                except Exception as e:
+                    self.log(f"[WARNING] Failed to attach App Started summary to Allure: {e}")
+
+                self.attach_test_logs("App Started Execution Logs")
+
+                if passed_count == target_expected and target_expected > 0:
+                    self.log(f"[PASS] All {passed_count}/{target_expected} participating devices successfully verified in 'App Running' state!")
+                    return True
+                else:
+                    raise AssertionError(f"App failed to start on: {failed_devices} after {timeout_sec}s")
                 
             self.log(f"[INFO] App not yet running on all participating devices ({passed_count}/{target_expected} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
@@ -967,6 +1048,8 @@ class ControlsPage(BasePage):
         """
         Validate that the interop application is stopped across active participating Android device cards.
         Polls the card UI text for "App Stopped" for up to timeout_sec.
+        Main Pass/Fail validation remains based on WebUI Card Text ("App Stopped").
+        Additionally logs and reports live ADB process status (App Not Open & Not Running vs App Open).
         """
         self.log("[INFO] Validating App Stopped status on active WebUI cards...")
         start_time = time.monotonic()
@@ -985,8 +1068,7 @@ class ControlsPage(BasePage):
                 card = cards.nth(i)
                 if not card.is_visible():
                     continue
-                name_el = card.locator(".card_text_content span[title]").first
-                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
+                name = self._get_device_name(card)
                 
                 card_json = self._get_checkbox_json(card)
                 if not self.is_card_participating(card, card_json):
@@ -1001,20 +1083,48 @@ class ControlsPage(BasePage):
                     failed_devices.append(name)
             
             target_expected = header_counts['android'] or header_counts['total'] or participating_count
-
-            if passed_count == target_expected and target_expected > 0:
-                self.log(f"[PASS] All {passed_count}/{target_expected} participating devices successfully verified in 'App Stopped' state!")
-                return True
-                
             elapsed = time.monotonic() - start_time
-            if elapsed >= timeout_sec:
-                self.log(f"\n=== APP STOPPED FAILURE SUMMARY ===")
-                self.log(f"Header Selected Count: Total={header_counts['total']} (Android={header_counts['android']})")
-                self.log(f"Passed Devices Count : {passed_count}/{target_expected}")
-                self.log(f"Failed Devices List  : {failed_devices}")
-                self.log(f"Phantom Excluded List: {phantom_devices}")
-                self.log(f"===================================\n")
-                raise AssertionError(f"App failed to stop on: {failed_devices} after {timeout_sec}s")
+
+            if (passed_count == target_expected and target_expected > 0) or elapsed >= timeout_sec:
+                # Query live ADB process status for summary log & report
+                adb_status = self._get_adb_app_process_status()
+                
+                self.log("\n=== APP STOPPED VALIDATION SUMMARY ===")
+                self.log(f"Header Selected Count : Total={header_counts['total']} (Android={header_counts['android']})")
+                self.log(f"WebUI Verified Count  : {passed_count}/{target_expected} ('App Stopped')")
+                if failed_devices:
+                    self.log(f"WebUI Failed List     : {failed_devices}")
+                if phantom_devices:
+                    self.log(f"Phantom Excluded List : {phantom_devices}")
+
+                if adb_status:
+                    self.log("\n--- Live ADB Process Status (Informational) ---")
+                    for serial, info in adb_status.items():
+                        self.log(f"  * {info['model']} ({serial}): {info['status_text']}")
+                self.log("=======================================\n")
+
+                try:
+                    from utils.allure_helper import AllureHelper
+                    md_table = "### 📊 App Stopped Validation Summary\n\n"
+                    md_table += "| Device Model / Name | WebUI Card Status | ADB Process Status |\n"
+                    md_table += "| :--- | :--- | :--- |\n"
+                    if adb_status:
+                        for serial, info in adb_status.items():
+                            webui_st = "App Stopped" if not info['is_running'] else "App Running / Still Active"
+                            md_table += f"| `{info['model']}` | `{webui_st}` | `{info['status_text']}` |\n"
+                    else:
+                        md_table += f"| `WebUI Cards ({passed_count}/{target_expected})` | `App Stopped` | `WebUI Verified` |\n"
+                    AllureHelper.attach_markdown("App Stopped Validation Summary", md_table)
+                except Exception as e:
+                    self.log(f"[WARNING] Failed to attach App Stopped summary to Allure: {e}")
+
+                self.attach_test_logs("App Stopped Execution Logs")
+
+                if passed_count == target_expected and target_expected > 0:
+                    self.log(f"[PASS] All {passed_count}/{target_expected} participating devices successfully verified in 'App Stopped' state!")
+                    return True
+                else:
+                    raise AssertionError(f"App failed to stop on: {failed_devices} after {timeout_sec}s")
                 
             self.log(f"[INFO] App not yet stopped on all participating devices ({passed_count}/{target_expected} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)

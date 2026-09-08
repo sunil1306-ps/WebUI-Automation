@@ -1598,6 +1598,11 @@ class LanforgeHelper:
         print("-"*95)
 
         l4_summary = {}
+        if not tracked_l4:
+            print("[BACKEND] [FAIL] No Video Streaming Layer 4-7 endpoints (cx) created in LANforge!")
+            print("="*95 + "\n")
+            return False, l4_summary
+
         overall_success = True
 
         for name, data in tracked_l4.items():

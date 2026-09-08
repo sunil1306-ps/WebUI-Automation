@@ -328,7 +328,13 @@ class ControlsPage(BasePage):
                 print(f"[FAIL] Device [{header_text}] stream is inactive: {reason}")
                 results.append((header_text, False, reason))
 
-        # Assert at least one stream is running
+        # Check target active participating devices count
+        header_counts = self.get_selected_device_counts()
+        target_expected = header_counts['android'] if header_counts['android'] > 0 else (header_counts['total'] if header_counts['total'] > 0 else count)
+
+        successful_streams = [r for r in results if r[1]]
+        failed_streams = [r for r in results if not r[1]]
+
         # Attach Markdown matrix to Allure
         try:
             from utils.allure_helper import AllureHelper
@@ -344,9 +350,12 @@ class ControlsPage(BasePage):
 
         self.attach_test_logs("Screen Mirroring Execution Logs")
 
-        successful_streams = [r for r in results if r[1]]
-        if not successful_streams:
-            raise AssertionError(f"All screen mirror streams failed. Results: {results}")
+        # Mark test as FAIL if any stream failed or less than target expected active streams are running/visible
+        if failed_streams or len(successful_streams) < target_expected or not successful_streams:
+            raise AssertionError(
+                f"Screen Mirroring FAILED! Only {len(successful_streams)}/{target_expected} streams running/visible. "
+                f"Failed device streams: {failed_streams}"
+            )
 
     # ── Device Connectivity Validation ───────────────────────────────────────
 
@@ -901,13 +910,21 @@ class ControlsPage(BasePage):
             
             results = []
             failed_devices = []
+            non_participating_count = 0
             
             for i in range(count):
                 card = cards.nth(i)
                 if not card.is_visible():
                     continue
                 
+                card_json = self._get_checkbox_json(card)
                 name = self._get_device_name(card)
+
+                # Exclude non-participating (phantom/down) devices from pass/fail criteria
+                if not self.is_card_participating(card, card_json):
+                    non_participating_count += 1
+                    continue
+
                 card_os = self._get_card_os_type(card, name)
                 card_text = (card.text_content() or "").lower()
                 
@@ -928,10 +945,11 @@ class ControlsPage(BasePage):
 
             if not failed_devices or (time.monotonic() - start_time) >= timeout_sec:
                 self.log("\n=== NETWORK FORGET STATUS SUMMARY ===")
-                self.log(f"Total Cards Evaluated: {total_count}")
-                self.log(f"Passed / Disconnected: {passed_count}/{total_count}")
+                self.log(f"Active Participating Cards : {total_count}")
+                self.log(f"Passed / Disconnected     : {passed_count}/{total_count}")
+                self.log(f"Excluded Phantom Cards    : {non_participating_count}")
                 if failed_devices:
-                    self.log(f"Failed Devices List : {failed_devices}")
+                    self.log(f"Failed Devices List       : {failed_devices}")
                 self.log("=====================================\n")
 
                 try:

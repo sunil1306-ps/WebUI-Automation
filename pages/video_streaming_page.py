@@ -503,14 +503,28 @@ class VideoStreamingPage(BasePage):
 
         self.run_test()
 
-        # 1. Wait for "Stop Test" button to become visible (indicating test start & tab creation)
-        print("[INFO] Waiting for 'Stop Test' button to become visible (indicating test start)...")
+        # 1. UI Validation: Wait 5 seconds and check if form and Run Test button disappeared
+        print("[INFO] Performing post-submission UI validation (waiting 5s for form disappearance)...")
+        self.page.wait_for_timeout(5000)
+
+        run_btn = self.page.locator("button[onclick*='video_streaming']:visible, #run_test:visible, button:has-text('Run Test'):visible")
+        form_el = self.page.locator("#Video_Streaming_test_form:visible")
+
+        if run_btn.count() > 0 or form_el.count() > 0:
+            print("[FAIL] Video Streaming form or 'Run Test' button is STILL visible after 5 seconds! Test failed to enter test running page (No devices found or form error).")
+            raise AssertionError("Video Streaming test FAILED to enter test running page: 'Run Test' button / Form remained visible after submission. Devices may be offline or unselected.")
+
+        print("[PASS] UI changed successfully: Video Streaming form and 'Run Test' button are no longer visible. Successfully entered test running page.")
+
+        # 2. Confirm entrance into testroom (wait up to 30s for Stop Test button)
+        print("[INFO] Waiting for 'Stop Test' button to confirm testroom active state (timeout=30s)...")
         try:
-            stop_btn = self.page.locator("button:has-text('Stop Test'):visible")
-            stop_btn.first.wait_for(state="visible", timeout=300000)
-            print("[INFO] 'Stop Test' button is visible. Launching continuous Layer 4-7 backend transmission polling...")
+            stop_btn = self.page.locator("button:has-text('Stop Test'):visible, .charting_div:visible, i[data-spinner_div]:visible")
+            stop_btn.first.wait_for(state="visible", timeout=30000)
+            print("[INFO] 'Stop Test' button / testroom is visible. Test execution active.")
         except Exception as e:
-            print(f"[WARNING] Timed out waiting for 'Stop Test' button after 5 minutes: {e}")
+            print(f"[FAIL] 'Stop Test' button did not appear within 30 seconds: {e}")
+            raise AssertionError("Video Streaming test FAILED: 'Stop Test' button / testroom did not appear after starting test.")
 
         # 2. Continuous Layer 4-7 backend transmission polling (polls every 3s until checkmark)
         backend_ok = False

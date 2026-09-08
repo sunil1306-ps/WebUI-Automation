@@ -219,6 +219,43 @@ class BasePage:
         }
         return counts
 
+    def get_testing_page_device_counts(self) -> dict:
+        """
+        Parses live selected device counts from Testing Page counter elements:
+        #Test_ALL (Total), #Test_ANdroid (Android), #Test_Iphone (iOS/iPhone), #Test_WindoW (Windows), #Test_linux (Linux), #Test_macc (Mac).
+        Returns a dict: {"total": int, "android": int, "ios": int, "windows": int, "linux": int, "mac": int}
+        """
+        import re
+
+        def parse_num(selector: str) -> int:
+            try:
+                el = self.page.locator(selector)
+                if el.count() > 0:
+                    text = el.first.inner_text().strip()
+                    m = re.search(r"\(?\s*(\d+)\s*\)?", text)
+                    if m:
+                        return int(m.group(1))
+            except Exception:
+                pass
+            return 0
+
+        counts = {
+            "total": parse_num("#Test_ALL"),
+            "android": parse_num("#Test_ANdroid"),
+            "ios": parse_num("#Test_Iphone"),
+            "windows": parse_num("#Test_WindoW"),
+            "linux": parse_num("#Test_linux"),
+            "mac": parse_num("#Test_macc"),
+        }
+
+        # Fallback to header counts if #Test_ALL is 0 or missing
+        if counts["total"] == 0:
+            header_c = self.get_selected_device_counts()
+            if header_c["total"] > 0:
+                return header_c
+
+        return counts
+
     def is_card_participating(self, card, card_json: dict = None) -> bool:
         """
         Determines whether a device card is a real participating card vs a Phantom / Unselectable card.

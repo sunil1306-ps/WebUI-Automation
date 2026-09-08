@@ -155,16 +155,20 @@ class InteropPage(BasePage):
 
         print(f"[WARNING] Visible testing_page_filter not found for OS filter '{os_name}'.")
 
-    def select_all_devices(self):
-        """Click Select All on the testing page."""
+    def select_all_devices(self) -> dict:
+        """Click Select All on the testing page and return testing page device counts."""
         btn = self.page.locator(self.SELECT_ALL_TEST_MOBILES)
         for i in range(btn.count()):
             b = btn.nth(i)
             if b.is_visible():
                 b.click(force=True)
-                print("[INFO] Selected all devices on testing page.")
-                return
-        print("[WARNING] Select All devices button not visible.")
+                self.page.wait_for_timeout(500)
+                print("[INFO] Clicked Select All devices on testing page.")
+                break
+
+        counts = self.get_testing_page_device_counts()
+        print(f"[INFO] Testing Page Selected Device Counts (#Test_ALL): Total={counts['total']} (Android={counts['android']}, Windows={counts['windows']}, Linux={counts['linux']}, Mac={counts['mac']}, iOS={counts['ios']})")
+        return counts
 
 
 
@@ -496,7 +500,10 @@ class InteropPage(BasePage):
 
         # Filter & Select Devices
         self.filter_devices(os_type)
-        self.select_all_devices()
+        counts = self.select_all_devices()
+        if counts["total"] == 0:
+            print(f"[WARNING] [FAIL] No devices found or selected for {os_type} test (Testing Page #Test_ALL = 0).")
+            raise AssertionError(f"No devices found or selected for {os_type} test execution (#Test_ALL = 0). Please check device connectivity or filter settings.")
         
         # Select Interoperability card & clear form
         self.open_test_card("Interoperability")

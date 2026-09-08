@@ -164,16 +164,20 @@ class ThroughputPage(BasePage):
 
         print(f"[WARNING] Visible testing_page_filter not found for OS filter '{os_name}'.")
 
-    def select_all_devices(self):
-        """Click Select All on the testing page."""
+    def select_all_devices(self) -> dict:
+        """Click Select All on the testing page and return testing page device counts."""
         btn = self.page.locator(self.SELECT_ALL_TEST_MOBILES)
         for i in range(btn.count()):
             b = btn.nth(i)
             if b.is_visible():
                 b.click(force=True)
-                print("[INFO] Selected all devices on testing page.")
-                return
-        print("[WARNING] Select All devices button not visible.")
+                self.page.wait_for_timeout(500)
+                print("[INFO] Clicked Select All devices on testing page.")
+                break
+
+        counts = self.get_testing_page_device_counts()
+        print(f"[INFO] Testing Page Selected Device Counts (#Test_ALL): Total={counts['total']} (Android={counts['android']}, Windows={counts['windows']}, Linux={counts['linux']}, Mac={counts['mac']}, iOS={counts['ios']})")
+        return counts
 
     # ── Test Card Selection & Form Configuration ──────────────────────────────
 
@@ -501,40 +505,6 @@ class ThroughputPage(BasePage):
         request=None,
     ) -> str:
         """Full end-to-end throughput test execution flow with check mark validation, chart verification, log check, report generation, and results preservation."""
-        self.open_testing_page()
-
-        # If a test is running, wait for it to complete
-        if self.is_last_test_running():
-            self.wait_for_last_test_completion()
-
-        # Create new test instance tab
-        self.create_new_test_tab()
-
-        # Filter & Select Devices
-        self.filter_devices(os_type)
-        self.select_all_devices()
-
-        # Select Throughput card & clear form
-        self.open_test_card("Throughput")
-        self.clear_form()
-
-        # Generate unique instance name (removing spaces so WebUI selectors and JS scripts work cleanly)
-        clean_os = os_type.strip().replace(" ", "_")
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    def execute_throughput_flow(
-        self,
-        os_type: str = "Android",
-        duration: int = 1,
-        traffic_type: str = "tcp",
-        direction: str = "dl",
-        rate: int = 10,
-        packet_size: int = 1500,
-        load_type: str = "per-client",
-        upstream_ip: str = None,
-        auto_close_tab: bool = True,
-        request=None,
-    ) -> str:
-        """Full end-to-end throughput test execution flow with check mark validation, chart verification, log check, report generation, and results preservation."""
         self.log(f"[INFO] Starting Throughput test flow: OS={os_type}, Traffic={traffic_type.upper()}, Direction={direction.upper()}, Rate={rate}Mbps, Duration={duration}m")
         self.open_testing_page()
 
@@ -547,7 +517,10 @@ class ThroughputPage(BasePage):
 
         # Filter & Select Devices
         self.filter_devices(os_type)
-        self.select_all_devices()
+        counts = self.select_all_devices()
+        if counts["total"] == 0:
+            print(f"[WARNING] [FAIL] No devices found or selected for {os_type} test (Testing Page #Test_ALL = 0).")
+            raise AssertionError(f"No devices found or selected for {os_type} test execution (#Test_ALL = 0). Please check device connectivity or filter settings.")
 
         # Select Throughput card & clear form
         self.open_test_card("Throughput")

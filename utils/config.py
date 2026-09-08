@@ -40,6 +40,7 @@ class Config:
     conf_cfg = _yaml_data.get("configuration", {})
     UPSTREAM: str = conf_cfg.get("upstream", "")       # Upstream manager IP shown in modal
     UPSTREAM_IP: str = UPSTREAM                         # alias
+    POST_CONFIG_CONNECTION_WAIT_SEC: int = int(conf_cfg.get("post_config_connection_wait_sec", 90))
 
     SECURITY_PROFILES: dict = conf_cfg.get("security_profiles", {})
 

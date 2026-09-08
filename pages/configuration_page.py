@@ -492,16 +492,17 @@ class ConfigurationPage(BasePage):
         security: str = None,
         password: str = None,
         upstream: str = None,
-        wait_seconds: int = 90
+        wait_seconds: int = None
     ):
         """
         Complete end-to-end Configure Wi-Fi test:
-        Filter OS -> Select All -> Tools Menu -> Configure Wi-Fi Modal -> Submit -> Wait 90s -> Validate UI
+        Filter OS -> Select All -> Tools Menu -> Configure Wi-Fi Modal -> Submit -> Wait -> Validate UI
         """
         ssid = ssid or Config.SSID
         security = security or Config.SECURITY
         password = password or Config.WIFI_PASSWORD
         upstream = upstream or Config.UPSTREAM
+        wait_seconds = wait_seconds if wait_seconds is not None else getattr(Config, "POST_CONFIG_CONNECTION_WAIT_SEC", 90)
 
         print(f"\n==================================================")
         print(f"   STARTING CONFIGURATION TEST ({os_type})")
@@ -603,7 +604,7 @@ class ConfigurationPage(BasePage):
         security: str = None,
         password: str = None,
         upstream: str = None,
-        wait_seconds: int = 90
+        wait_seconds: int = None
     ):
         """Apply Wi-Fi config to all devices without OS filter."""
         self.apply_config_to_os("All Devices", ssid, security, password, upstream, wait_seconds)

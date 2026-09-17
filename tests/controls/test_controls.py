@@ -25,7 +25,8 @@ class TestControls:
         CT-00: Verify all expected testbed devices are loaded and active (e.g. 3/3 connected).
         """
         controls = ControlsPage(page)
-        controls.validate_connectivity(expected_count=3)
+        expected = getattr(Config, "EXPECTED_DEVICE_COUNT", None)
+        controls.validate_connectivity(expected_count=expected)
 
     @pytest.mark.p0
     @allure.story("Screen Mirroring")

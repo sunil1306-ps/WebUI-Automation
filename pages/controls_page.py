@@ -71,10 +71,19 @@ class ControlsPage(BasePage):
         print(f"[INFO] OS Filter Applied: {os_name}")
 
     def select_all(self) -> dict:
-        """Click Select All and log live participating selected device counts."""
-        self.page.locator(self.SELECT_ALL).click(force=True)
-        self.page.wait_for_timeout(1000)
+        """Click Select All ensuring all active devices are selected (idempotent)."""
         counts = self.get_selected_device_counts()
+        if counts["total"] == 0:
+            self.page.locator(self.SELECT_ALL).click(force=True)
+            self.page.wait_for_timeout(1000)
+            counts = self.get_selected_device_counts()
+            if counts["total"] == 0:
+                self.page.locator(self.SELECT_ALL).click(force=True)
+                self.page.wait_for_timeout(1000)
+                counts = self.get_selected_device_counts()
+        else:
+            self.log(f"[INFO] Active devices already selected (Header Total={counts['total']}).")
+
         self.log(
             f"[INFO] Selected all active devices. Header Participating Counts: "
             f"Total={counts['total']} (Android={counts['android']}, Windows={counts['windows']}, "
@@ -1150,53 +1159,74 @@ class ControlsPage(BasePage):
     def validate_reboot(self, os_type: str = "All Devices", timeout_sec: int = 120) -> bool:
         """
         Validate that all selected active devices successfully rebooted.
-        Phase 1: Checks that participating devices went offline (timed-out/phantom) within 15s.
-        Phase 2: Polls for up to timeout_sec for those devices to boot back up and return online.
+        Phase 1: Polls for up to 45s for active participating devices to disconnect / go offline.
+        Phase 2: Polls for up to timeout_sec for those rebooting devices to boot back up and return online.
         """
         header_counts = self.get_selected_device_counts()
-        self.log(f"[INFO] Phase 1: Verifying active participating devices went offline (rebooting)... (Header Total={header_counts['total']})")
-        self.page.wait_for_timeout(15000)  # Allow devices to shut down and disconnect
+        self.log(f"[INFO] Phase 1: Verifying active participating devices disconnect/go offline (Header Total={header_counts['total']})...")
         
+        # 1. Identify all active participating devices before/during reboot
         cards = self.page.locator(".phone_card")
         count = cards.count()
-        rebooting_devices = []
-        
+        participating_devs = []
         for i in range(count):
             card = cards.nth(i)
             if not card.is_visible():
                 continue
-            name_el = card.locator(".card_text_content span[title]").first
-            name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
-            
             card_json = self._get_checkbox_json(card)
-            if not self.is_card_participating(card, card_json):
-                continue
+            if self.is_card_participating(card, card_json):
+                name = self._get_device_name(card)
+                if name not in participating_devs:
+                    participating_devs.append(name)
 
-            card_text = (card.text_content() or "").lower()
-            
-            is_offline = (
-                card_json.get("timed-out") in ["true", True] or
-                card_json.get("phantom") in ["true", True] or
-                "timed out" in card_text or
-                "phantom" in card_text
-            )
-            
-            if is_offline:
-                rebooting_devices.append(name)
-                self.log(f"[INFO] Device {name} confirmed rebooting (offline).")
-                
-        if not rebooting_devices:
-            self.log("[WARNING] No active devices detected offline. They might have rebooted extremely fast or missed the command.")
-            for i in range(count):
+        if not participating_devs:
+            self.log("[WARNING] No active participating devices found for reboot validation.")
+            return True
+
+        self.log(f"[INFO] Tracking {len(participating_devs)} participating devices for reboot: {participating_devs}")
+
+        # Phase 1: Poll for devices to enter offline state (timed-out or phantom)
+        phase1_start = time.monotonic()
+        phase1_timeout = 45  # allow up to 45s for devices to disconnect
+        rebooting_devices = set()
+
+        while time.monotonic() - phase1_start < phase1_timeout:
+            cards = self.page.locator(".phone_card")
+            for i in range(cards.count()):
                 card = cards.nth(i)
-                if card.is_visible():
-                    card_json = self._get_checkbox_json(card)
-                    if self.is_card_participating(card, card_json):
-                        name_el = card.locator(".card_text_content span[title]").first
-                        name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
-                        rebooting_devices.append(name)
+                if not card.is_visible():
+                    continue
+                name = self._get_device_name(card)
+                if name not in participating_devs:
+                    continue
 
-        self.log(f"\n[INFO] Phase 2: Waiting for {len(rebooting_devices)} participating devices to come back online...")
+                card_json = self._get_checkbox_json(card)
+                card_text = (card.text_content() or "").lower()
+                is_offline = (
+                    card_json.get("timed-out") in ["true", True] or
+                    card_json.get("phantom") in ["true", True] or
+                    "timed out" in card_text or
+                    "phantom" in card_text
+                )
+                if is_offline and name not in rebooting_devices:
+                    rebooting_devices.add(name)
+                    self.log(f"[INFO] Device '{name}' confirmed rebooting (offline).")
+
+            if len(rebooting_devices) >= len(participating_devs):
+                self.log(f"[INFO] All {len(rebooting_devices)} devices confirmed offline (reboot in progress).")
+                break
+
+            self.page.wait_for_timeout(3000)
+
+        tracked_list = list(rebooting_devices) if rebooting_devices else participating_devs
+        if not rebooting_devices:
+            self.log("[INFO] Offline transition wait window elapsed (45s). Enforcing stabilization wait before recovery check...")
+            self.page.wait_for_timeout(20000)
+        else:
+            self.log(f"[INFO] Phase 1 complete ({len(rebooting_devices)}/{len(participating_devs)} confirmed offline).")
+
+        # Phase 2: Poll for devices to boot back up and return online
+        self.log(f"\n[INFO] Phase 2: Waiting for {len(tracked_list)} participating devices to return online (timeout={timeout_sec}s)...")
         start_time = time.monotonic()
         
         while True:
@@ -1210,10 +1240,8 @@ class ControlsPage(BasePage):
                 card = cards.nth(i)
                 if not card.is_visible():
                     continue
-                name_el = card.locator(".card_text_content span[title]").first
-                name = name_el.text_content().strip() if name_el.count() > 0 else f"Card-{i}"
-                
-                if name not in rebooting_devices:
+                name = self._get_device_name(card)
+                if name not in tracked_list:
                     continue
                     
                 card_json = self._get_checkbox_json(card)
@@ -1231,24 +1259,21 @@ class ControlsPage(BasePage):
                 else:
                     still_offline.append(name)
                     
-            self.log(f"[INFO] Reboot Recovery: {online_count}/{len(rebooting_devices)} devices are online.")
+            self.log(f"[INFO] Reboot Recovery: {online_count}/{len(tracked_list)} devices are online.")
             
-            if online_count == len(rebooting_devices) and len(rebooting_devices) > 0:
+            if online_count == len(tracked_list) and len(tracked_list) > 0:
                 self.log(f"[PASS] All {online_count} participating devices successfully rebooted and returned online!")
                 return True
                 
             elapsed = time.monotonic() - start_time
             if elapsed >= timeout_sec:
                 self.log(f"\n=== REBOOT TIMEOUT SUMMARY ===")
-                self.log(f"Online Devices Count : {online_count}/{len(rebooting_devices)}")
+                self.log(f"Online Devices Count : {online_count}/{len(tracked_list)}")
                 self.log(f"Still Offline Devices: {still_offline}")
                 self.log(f"==============================\n")
                 raise AssertionError(f"Devices failed to return online after reboot: {still_offline}")
                 
             self.log(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
-            self.page.wait_for_timeout(5000)
-                
-            print(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
 
 

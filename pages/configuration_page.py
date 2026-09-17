@@ -94,13 +94,20 @@ class ConfigurationPage(BasePage):
         self.page.wait_for_load_state("networkidle")
         print(f"[INFO] OS Filter Applied: {os_name}")
 
-    # ── Select All ────────────────────────────────────────────────────────────
-
     def select_all(self) -> dict:
-        """Click Select All and log live participating selected device counts."""
-        self.page.locator(self.SELECT_ALL).click(force=True)
-        self.page.wait_for_timeout(1000)
+        """Click Select All ensuring all active devices are selected (idempotent)."""
         counts = self.get_selected_device_counts()
+        if counts["total"] == 0:
+            self.page.locator(self.SELECT_ALL).click(force=True)
+            self.page.wait_for_timeout(1000)
+            counts = self.get_selected_device_counts()
+            if counts["total"] == 0:
+                self.page.locator(self.SELECT_ALL).click(force=True)
+                self.page.wait_for_timeout(1000)
+                counts = self.get_selected_device_counts()
+        else:
+            self.log(f"[INFO] Active devices already selected (Header Total={counts['total']}).")
+
         self.log(
             f"[INFO] Selected all active devices. Header Participating Counts: "
             f"Total={counts['total']} (Android={counts['android']}, Windows={counts['windows']}, "
@@ -447,13 +454,20 @@ class ConfigurationPage(BasePage):
             ssid = self._get_displayed_ssid(card, card_json)
             is_participating = self._is_card_participating(card, card_json)
 
-            # Clean SSID values to check for matches, allowing for truncations (e.g. "Netgear_WA..." vs "Netgear_WAC510")
+            # Clean SSID values to check for matches, stripping parenthetical security annotations (e.g. "(Open)", "(WPA2)")
             ssid_matches = False
             if expected_ssid and ssid:
-                clean_ssid = ssid.replace('"', '').strip().lower()
+                # Strip parenthetical security suffix e.g. "tplink (Open)" -> "tplink"
+                clean_ssid_base = re.sub(r"\s*\([^\)]*\)", "", ssid).strip()
+                clean_ssid = clean_ssid_base.replace('"', '').strip().lower()
                 clean_expected = expected_ssid.replace('"', '').strip().lower()
                 truncated_ssid = clean_ssid.rstrip('.')
-                if truncated_ssid and (truncated_ssid in clean_expected or clean_expected.startswith(truncated_ssid)):
+                
+                if (clean_ssid == clean_expected or 
+                    clean_expected.startswith(clean_ssid) or 
+                    clean_ssid.startswith(clean_expected) or 
+                    clean_expected in ssid.lower() or
+                    (truncated_ssid and (truncated_ssid in clean_expected or clean_expected.startswith(truncated_ssid)))):
                     ssid_matches = True
 
             reason = ""

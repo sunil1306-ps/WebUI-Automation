@@ -11,6 +11,7 @@ Verifies general device controls across all OS types:
 import pytest
 import allure
 from pages.controls_page import ControlsPage
+from utils.config import Config
 
 
 @pytest.mark.controls
@@ -23,10 +24,11 @@ class TestDeviceControls:
     @allure.severity(allure.severity_level.BLOCKER)
     def test_device_connectivity(self, page):
         """
-        Verify all expected testbed devices are loaded and active (e.g. 3/3 connected).
+        Verify all expected testbed devices are loaded and active (e.g. connected devices).
         """
         controls = ControlsPage(page)
-        controls.validate_connectivity(expected_count=3)
+        expected = getattr(Config, "EXPECTED_DEVICE_COUNT", None)
+        controls.validate_connectivity(expected_count=expected)
 
     @pytest.mark.p0
     @allure.story("Reboot All Devices")

@@ -172,17 +172,21 @@ class PortResetPage(BasePage):
         print(f"[WARNING] Visible testing_page_filter not found for OS filter '{os_name}'.")
 
     def select_all_devices(self) -> dict:
-        """Click Select All on the testing page and return testing page device counts."""
-        btn = self.page.locator(self.SELECT_ALL_TEST_MOBILES)
-        for i in range(btn.count()):
-            b = btn.nth(i)
-            if b.is_visible():
-                b.click(force=True)
-                self.page.wait_for_timeout(500)
-                print("[INFO] Clicked Select All devices on testing page.")
-                break
-
+        """Click Select All on the testing page and return testing page device counts (idempotent)."""
         counts = self.get_testing_page_device_counts()
+        if counts["total"] == 0:
+            btn = self.page.locator(self.SELECT_ALL_TEST_MOBILES)
+            for i in range(btn.count()):
+                b = btn.nth(i)
+                if b.is_visible():
+                    b.click(force=True)
+                    self.page.wait_for_timeout(500)
+                    print("[INFO] Clicked Select All devices on testing page.")
+                    break
+            counts = self.get_testing_page_device_counts()
+        else:
+            print(f"[INFO] Devices already selected on testing page (#Test_ALL={counts['total']}).")
+
         print(f"[INFO] Testing Page Selected Device Counts (#Test_ALL): Total={counts['total']} (Android={counts['android']}, Windows={counts['windows']}, Linux={counts['linux']}, Mac={counts['mac']}, iOS={counts['ios']})")
         return counts
 

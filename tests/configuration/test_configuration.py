@@ -34,20 +34,31 @@ class TestConfiguration:
         Verify Wi-Fi configuration across all target OS types and security profiles
         (Open, WPA2, WPA3, OWE, WPA2/WPA3) configured in test_config.yaml.
         """
+        sec_data = {}
+        if isinstance(Config.SECURITY_PROFILES, dict):
+            for k, v in Config.SECURITY_PROFILES.items():
+                if k.lower() == security.lower() or v.get("security", "").lower() == security.lower():
+                    sec_data = v
+                    break
+
+        ssid = sec_data.get("ssid", Config.SSID)
         # Password is omitted or empty for Open and OWE security profiles
-        password = "" if security.upper() in ["OPEN", "OWE"] else Config.WIFI_PASSWORD
+        if security.upper() in ["OPEN", "OWE"]:
+            password = ""
+        else:
+            password = sec_data.get("password", Config.WIFI_PASSWORD)
 
         config_page = ConfigurationPage(page)
         if os_type.strip().lower() in ["all", "all devices"]:
             config_page.apply_config_to_all(
-                ssid=Config.SSID,
+                ssid=ssid,
                 security=security,
                 password=password,
             )
         else:
             config_page.apply_config_to_os(
                 os_type=os_type,
-                ssid=Config.SSID,
+                ssid=ssid,
                 security=security,
                 password=password,
             )

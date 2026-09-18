@@ -368,56 +368,79 @@ class ControlsPage(BasePage):
 
     # ── Device Connectivity Validation ───────────────────────────────────────
 
-    def validate_connectivity(self, expected_count: int = None) -> bool:
+    def validate_connectivity(self, expected_count: int = None, timeout_sec: int = None) -> bool:
         """
         Validate device connectivity across active participating cards.
-        Checks if total connected devices == expected_count (or header selected count).
+        Polls dynamically until total connected devices == expected_count (or header selected count),
+        up to timeout_sec (defaults to Config.CONNECTIVITY_WAIT_SEC).
         Attaches Connectivity Matrix and Logs to Allure.
         """
+        timeout_sec = timeout_sec or getattr(Config, "CONNECTIVITY_WAIT_SEC", 90)
         self.log("\n" + "="*80)
-        self.log("             DEVICE CONNECTIVITY VALIDATION REPORT")
+        self.log(f"             DEVICE CONNECTIVITY VALIDATION REPORT (Timeout: {timeout_sec}s)")
         self.log("="*80)
 
-        header_counts = self.get_selected_device_counts()
-        cards = self.page.locator(".phone_card")
-        count = cards.count()
-        
-        connected_devs = []
-        offline_devs = []
-        phantom_devs = []
+        start_time = time.monotonic()
+        poll_interval = 3
+        last_log_time = 0
 
-        for i in range(count):
-            card = cards.nth(i)
-            if not card.is_visible():
-                continue
-            name = self._get_device_name(card)
+        while True:
+            elapsed = int(time.monotonic() - start_time)
+            header_counts = self.get_selected_device_counts()
+            cards = self.page.locator(".phone_card")
+            count = cards.count()
             
-            card_json = self._get_checkbox_json(card)
-            card_text = (card.text_content() or "").lower()
-            
-            if not self.is_card_participating(card, card_json):
-                phantom_devs.append(name)
-                continue
+            connected_devs = []
+            offline_devs = []
+            phantom_devs = []
 
-            is_offline = (
-                card_json.get("timed-out") in ["true", True] or
-                card_json.get("phantom") in ["true", True] or
-                "timed out" in card_text or
-                "phantom" in card_text or
-                "disconnected" in card_text or
-                "down" in card_text
-            )
-            
-            if is_offline:
-                offline_devs.append(name)
-            else:
-                connected_devs.append(name)
+            for i in range(count):
+                card = cards.nth(i)
+                if not card.is_visible():
+                    continue
+                name = self._get_device_name(card)
+                
+                card_json = self._get_checkbox_json(card)
+                card_text = (card.text_content() or "").lower()
+                
+                if not self.is_card_participating(card, card_json):
+                    phantom_devs.append(name)
+                    continue
 
-        participating_total = len(connected_devs) + len(offline_devs)
-        target_expected = expected_count if expected_count is not None else (header_counts['total'] if header_counts['total'] > 0 else participating_total)
-        
-        connected_count = len(connected_devs)
-        is_pass = (connected_count == target_expected) and (target_expected > 0)
+                is_offline = (
+                    card_json.get("timed-out") in ["true", True] or
+                    card_json.get("phantom") in ["true", True] or
+                    "timed out" in card_text or
+                    "phantom" in card_text or
+                    "disconnected" in card_text or
+                    "down" in card_text
+                )
+                
+                if is_offline:
+                    offline_devs.append(name)
+                else:
+                    connected_devs.append(name)
+
+            participating_total = len(connected_devs) + len(offline_devs)
+            target_expected = expected_count if expected_count is not None else (header_counts['total'] if header_counts['total'] > 0 else participating_total)
+            
+            connected_count = len(connected_devs)
+            is_pass = (connected_count == target_expected) and (target_expected > 0)
+
+            if is_pass:
+                self.log(f"[PASS] All {connected_count}/{target_expected} devices verified connected in {elapsed}s!")
+                break
+
+            if elapsed >= timeout_sec:
+                self.log(f"[INFO] Connectivity polling timeout reached ({timeout_sec}s). Evaluating final result...")
+                break
+
+            if elapsed - last_log_time >= 15 or elapsed == 0:
+                self.log(f"[INFO] Connectivity status: {connected_count}/{target_expected} connected ({elapsed}s/{timeout_sec}s)...")
+                last_log_time = elapsed
+
+            self.page.wait_for_timeout(poll_interval * 1000)
+
         status_str = f"PASSED ({connected_count}/{target_expected} Connected)" if is_pass else f"FAILED ({connected_count}/{target_expected} Connected)"
 
         self.log(f"Header Selected Total   : {header_counts['total']} (Android={header_counts['android']}, Windows={header_counts['windows']}, Linux={header_counts['linux']}, Mac={header_counts['mac']})")
@@ -494,13 +517,14 @@ class ControlsPage(BasePage):
             print(f"[WARNING] Failed to query ADB devices: {e}")
         return devices
 
-    def validate_app_installed(self, package_name: str = None, timeout_sec: int = 40) -> bool:
+    def validate_app_installed(self, package_name: str = None, timeout_sec: int = None) -> bool:
         """
         Validate that the target package is installed across all attached Android devices.
         Polls adb -s package list for up to timeout_sec.
         """
+        timeout_sec = timeout_sec or getattr(Config, "APP_INSTALL_TIMEOUT", 40)
         package_name = package_name or Config.PACKAGE_NAME
-        print(f"[INFO] Validating App Package Installation: '{package_name}' across all attached devices...")
+        print(f"[INFO] Validating App Package Installation: '{package_name}' across all attached devices (Timeout: {timeout_sec}s)...")
 
         start_time = time.time()
         devices = self._get_adb_devices()
@@ -554,13 +578,14 @@ class ControlsPage(BasePage):
             self.log(f"[INFO] App not yet installed on all devices. Still missing on {len(missing_list)} devices. Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             time.sleep(5)
 
-    def validate_app_uninstalled(self, package_name: str = None, timeout_sec: int = 40) -> bool:
+    def validate_app_uninstalled(self, package_name: str = None, timeout_sec: int = None) -> bool:
         """
         Validate that the target package is uninstalled across all attached Android devices.
         Polls adb -s package list for up to timeout_sec.
         """
+        timeout_sec = timeout_sec or getattr(Config, "APP_UNINSTALL_TIMEOUT", 40)
         package_name = package_name or Config.PACKAGE_NAME
-        self.log(f"[INFO] Validating App Package Uninstallation: '{package_name}' across all attached devices...")
+        self.log(f"[INFO] Validating App Package Uninstallation: '{package_name}' across all attached devices (Timeout: {timeout_sec}s)...")
 
         start_time = time.time()
         devices = self._get_adb_devices()
@@ -746,12 +771,13 @@ class ControlsPage(BasePage):
             self.initial_wifi_states[name] = "enabled" if is_enabled else "disabled"
             print(f"[INFO] Initial State - Device: {name} -> {self.initial_wifi_states[name]}")
 
-    def validate_wifi_enabled(self, os_type: str = "All Devices", timeout_sec: int = 90) -> bool:
+    def validate_wifi_enabled(self, os_type: str = "All Devices", timeout_sec: int = None) -> bool:
         """
         Validate that Wi-Fi adapter is enabled across devices that were initially disabled.
         Polls for up to timeout_sec.
         """
-        print("[INFO] Validating Wi-Fi Enabled status on WebUI cards...")
+        timeout_sec = timeout_sec or getattr(Config, "WIFI_ENABLE_TIMEOUT_SEC", 90)
+        print(f"[INFO] Validating Wi-Fi Enabled status on WebUI cards (Timeout: {timeout_sec}s)...")
         start_time = time.monotonic()
         
         initial_states = getattr(self, "initial_wifi_states", {})
@@ -825,12 +851,13 @@ class ControlsPage(BasePage):
             self.log(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
 
-    def validate_wifi_disabled(self, os_type: str = "All Devices", timeout_sec: int = 90) -> bool:
+    def validate_wifi_disabled(self, os_type: str = "All Devices", timeout_sec: int = None) -> bool:
         """
         Validate that Wi-Fi adapter is disabled across devices that were initially enabled.
         Polls for up to timeout_sec.
         """
-        self.log("[INFO] Validating Wi-Fi Disabled status on WebUI cards...")
+        timeout_sec = timeout_sec or getattr(Config, "WIFI_DISABLE_TIMEOUT_SEC", 90)
+        self.log(f"[INFO] Validating Wi-Fi Disabled status on WebUI cards (Timeout: {timeout_sec}s)...")
         start_time = time.monotonic()
         
         initial_states = getattr(self, "initial_wifi_states", {})
@@ -904,13 +931,14 @@ class ControlsPage(BasePage):
             self.log(f"[INFO] Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
 
-    def validate_network_forgotten(self, os_type: str = "All Devices", timeout_sec: int = 90) -> bool:
+    def validate_network_forgotten(self, os_type: str = "All Devices", timeout_sec: int = None) -> bool:
         """
         Validate that mobile device cards show 'Not Connected' / disconnected status
         after forgetting Wi-Fi networks. Desktop devices (Windows, Linux, Mac) are noted
         as non-mobile / command-dispatched.
         """
-        self.log(f"[INFO] Validating Network Forgotten status across '{os_type}' cards...")
+        timeout_sec = timeout_sec or getattr(Config, "FORGET_NETWORK_TIMEOUT_SEC", 90)
+        self.log(f"[INFO] Validating Network Forgotten status across '{os_type}' cards (Timeout: {timeout_sec}s)...")
         start_time = time.monotonic()
         
         while True:
@@ -986,14 +1014,15 @@ class ControlsPage(BasePage):
             self.page.wait_for_timeout(5000)
 
 
-    def validate_app_started(self, timeout_sec: int = 60) -> bool:
+    def validate_app_started(self, timeout_sec: int = None) -> bool:
         """
         Validate that the interop application is running across active participating Android device cards.
         Polls the card UI text for "App Running" for up to timeout_sec.
         Main Pass/Fail validation remains based on WebUI Card Text ("App Running").
         Additionally logs and reports live ADB process status (App Open/Running vs Not Open).
         """
-        self.log("[INFO] Validating App Started status on active WebUI cards...")
+        timeout_sec = timeout_sec or getattr(Config, "APP_START_TIMEOUT", 60)
+        self.log(f"[INFO] Validating App Started status on active WebUI cards (Timeout: {timeout_sec}s)...")
         start_time = time.monotonic()
         header_counts = self.get_selected_device_counts()
         
@@ -1071,14 +1100,15 @@ class ControlsPage(BasePage):
             self.log(f"[INFO] App not yet running on all participating devices ({passed_count}/{target_expected} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
 
-    def validate_app_stopped(self, timeout_sec: int = 60) -> bool:
+    def validate_app_stopped(self, timeout_sec: int = None) -> bool:
         """
         Validate that the interop application is stopped across active participating Android device cards.
         Polls the card UI text for "App Stopped" for up to timeout_sec.
         Main Pass/Fail validation remains based on WebUI Card Text ("App Stopped").
         Additionally logs and reports live ADB process status (App Not Open & Not Running vs App Open).
         """
-        self.log("[INFO] Validating App Stopped status on active WebUI cards...")
+        timeout_sec = timeout_sec or getattr(Config, "APP_STOP_TIMEOUT", 60)
+        self.log(f"[INFO] Validating App Stopped status on active WebUI cards (Timeout: {timeout_sec}s)...")
         start_time = time.monotonic()
         header_counts = self.get_selected_device_counts()
         
@@ -1156,12 +1186,13 @@ class ControlsPage(BasePage):
             self.log(f"[INFO] App not yet stopped on all participating devices ({passed_count}/{target_expected} passed). Retrying in 5s... (Elapsed: {int(elapsed)}s/{timeout_sec}s)")
             self.page.wait_for_timeout(5000)
 
-    def validate_reboot(self, os_type: str = "All Devices", timeout_sec: int = 120) -> bool:
+    def validate_reboot(self, os_type: str = "All Devices", timeout_sec: int = None) -> bool:
         """
         Validate that all selected active devices successfully rebooted.
         Phase 1: Polls for up to 45s for active participating devices to disconnect / go offline.
         Phase 2: Polls for up to timeout_sec for those rebooting devices to boot back up and return online.
         """
+        timeout_sec = timeout_sec or getattr(Config, "REBOOT_TIMEOUT_SEC", 120)
         header_counts = self.get_selected_device_counts()
         self.log(f"[INFO] Phase 1: Verifying active participating devices disconnect/go offline (Header Total={header_counts['total']})...")
         

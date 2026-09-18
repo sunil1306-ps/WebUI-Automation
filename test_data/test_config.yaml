@@ -80,8 +80,12 @@ configuration:
 android_controls:
   target_os: "Android"
   app_version: "5.5.3"                       # App version string for Install App test
-  package_name: "com.candela.wecan"     # Package name for verification
+  package_name: "com.candela.wecan"          # Package name for verification
   screen_mirror_timeout_sec: 20              # Timeout waiting for screen mirror frame
+  app_install_timeout_sec: 40                # Timeout waiting for app to install
+  app_uninstall_timeout_sec: 40              # Timeout waiting for app to uninstall
+  app_start_timeout_sec: 60                  # Timeout waiting for app to start
+  app_stop_timeout_sec: 60                   # Timeout waiting for app to stop
 
 # -----------------------------------------------------------------------------
 # 6. General Device Controls (test_device_controls.py)
@@ -90,6 +94,11 @@ device_controls:
   target_os: "All Devices"                   # Android, Windows, Linux, Mac, All Devices
   action_timeout_sec: 30                     # Timeout for controls execution
   post_action_stabilization_sec: 10          # Wait time after action trigger
+  connectivity_wait_sec: 90                  # Timeout waiting for device connectivity verification
+  reboot_timeout_sec: 120                    # Timeout waiting for devices to return online after reboot
+  wifi_enable_timeout_sec: 90                # Timeout waiting for Wi-Fi to enable
+  wifi_disable_timeout_sec: 90               # Timeout waiting for Wi-Fi to disable
+  forget_network_timeout_sec: 90             # Timeout waiting for network to be forgotten
 
 # -----------------------------------------------------------------------------
 # 7. Device Filter Configuration (test_filters.py)

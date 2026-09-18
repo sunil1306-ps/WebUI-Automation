@@ -101,14 +101,23 @@ class Config:
 
     # 6. Android Controls
     actrl_cfg = _yaml_data.get("android_controls", {})
-    APP_VERSION: str = actrl_cfg.get("app_version", "1.0.4")
-    PACKAGE_NAME: str = actrl_cfg.get("package_name", "com.candelatech.interop")
+    APP_VERSION: str = actrl_cfg.get("app_version", "5.5.3")
+    PACKAGE_NAME: str = actrl_cfg.get("package_name", "com.candela.wecan")
     SCREEN_MIRROR_TIMEOUT: int = int(actrl_cfg.get("screen_mirror_timeout_sec", 20))
+    APP_INSTALL_TIMEOUT: int = int(actrl_cfg.get("app_install_timeout_sec", 40))
+    APP_UNINSTALL_TIMEOUT: int = int(actrl_cfg.get("app_uninstall_timeout_sec", 40))
+    APP_START_TIMEOUT: int = int(actrl_cfg.get("app_start_timeout_sec", 60))
+    APP_STOP_TIMEOUT: int = int(actrl_cfg.get("app_stop_timeout_sec", 60))
 
     # 7. Device Controls
     dctrl_cfg = _yaml_data.get("device_controls", {})
     ACTION_TIMEOUT: int = int(dctrl_cfg.get("action_timeout_sec", 30))
     POST_ACTION_STABILIZATION: int = int(dctrl_cfg.get("post_action_stabilization_sec", 10))
+    CONNECTIVITY_WAIT_SEC: int = int(dctrl_cfg.get("connectivity_wait_sec", 90))
+    REBOOT_TIMEOUT_SEC: int = int(dctrl_cfg.get("reboot_timeout_sec", 120))
+    WIFI_ENABLE_TIMEOUT_SEC: int = int(dctrl_cfg.get("wifi_enable_timeout_sec", 90))
+    WIFI_DISABLE_TIMEOUT_SEC: int = int(dctrl_cfg.get("wifi_disable_timeout_sec", 90))
+    FORGET_NETWORK_TIMEOUT_SEC: int = int(dctrl_cfg.get("forget_network_timeout_sec", 90))
 
     # 8. Filters
     flt_cfg = _yaml_data.get("filters", {})

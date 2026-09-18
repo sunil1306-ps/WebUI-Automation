@@ -432,10 +432,91 @@ class ConfigurationPage(BasePage):
 
         return ""
 
+    def _match_ssid(self, expected_ssid: str, card, card_json: dict) -> tuple:
+        """
+        Multi-field SSID matcher: checks visible [data-ssid] text, title, data-ssid attribute,
+        [data-wifi], card text lines, and JSON payload against expected_ssid with security suffix stripping.
+        Returns (is_matched: bool, detected_ssid: str).
+        """
+        if not expected_ssid:
+            return True, ""
+
+        clean_expected = re.sub(r"\s*\([^\)]*\)", "", expected_ssid).replace('"', '').strip().lower()
+
+        candidates = []
+
+        # 1. [data-ssid] visible inner text, title & data-ssid attribute
+        try:
+            ssid_elements = card.locator("[data-ssid]")
+            for i in range(ssid_elements.count()):
+                el = ssid_elements.nth(i)
+                txt = (el.inner_text() or "").strip()
+                if txt:
+                    candidates.append(txt)
+                title = (el.get_attribute("title") or "").strip()
+                if title and title.lower() not in ["loading", "undefined", "null"]:
+                    candidates.append(title)
+                data_attr = (el.get_attribute("data-ssid") or "").strip()
+                if data_attr and data_attr.lower() not in ["true", "false", "loading", "null"]:
+                    candidates.append(data_attr)
+        except Exception:
+            pass
+
+        # 2. [data-wifi] visible text & title
+        try:
+            wifi_elements = card.locator("[data-wifi]")
+            for i in range(wifi_elements.count()):
+                el = wifi_elements.nth(i)
+                txt = (el.inner_text() or "").strip()
+                if txt:
+                    candidates.append(txt)
+                title = (el.get_attribute("title") or "").strip()
+                if title and title.lower() not in ["loading", "undefined", "null"]:
+                    candidates.append(title)
+        except Exception:
+            pass
+
+        # 3. Card visible text lines
+        try:
+            full_card_text = card.inner_text() or ""
+            for line in full_card_text.splitlines():
+                line_str = line.strip()
+                if line_str and ("ssid" in line_str.lower() or "wifi" in line_str.lower() or clean_expected in line_str.lower()):
+                    candidates.append(line_str)
+        except Exception:
+            pass
+
+        # 4. JSON payload fallback
+        if card_json and card_json.get("ssid"):
+            candidates.append(str(card_json["ssid"]).strip())
+
+        detected_ssid = ""
+
+        for candidate in candidates:
+            if not candidate or candidate.lower() in ["loading", "undefined", "null", "not connected", "none"]:
+                continue
+
+            # Strip parenthetical annotations e.g. "NETGEAR_wpa3 (psk3)" -> "NETGEAR_wpa3"
+            clean_cand = re.sub(r"\s*\([^\)]*\)", "", candidate).replace('"', '').strip().lower()
+            truncated_cand = clean_cand.rstrip('.')
+
+            if not detected_ssid:
+                detected_ssid = candidate.split('\n')[0].strip()
+
+            # Exact match, prefix match, substring match, or truncated '...' match
+            if (clean_cand == clean_expected or
+                clean_expected.startswith(clean_cand) or
+                clean_cand.startswith(clean_expected) or
+                clean_expected in clean_cand or
+                (truncated_cand and len(truncated_cand) >= 4 and (truncated_cand in clean_expected or clean_expected.startswith(truncated_cand)))):
+                return True, candidate.split('\n')[0].strip()
+
+        return False, detected_ssid
+
     def validate_devices(self, expected_ssid: str) -> List[Dict[str, Any]]:
         """
         Collect UI validation results for all visible device cards.
-        Identifies active participating cards vs phantom/disabled cards.
+        Identifies active participating cards vs phantom/disabled cards using multi-field SSID fallback.
         """
         cards = self.page.locator(".phone_card")
         results = []
@@ -451,24 +532,10 @@ class ConfigurationPage(BasePage):
             displayed_status = self._get_displayed_status(card, card_json)
             green_wifi = self._has_green_wifi_icon(card)
             ip = self._get_displayed_ip(card, card_json)
-            ssid = self._get_displayed_ssid(card, card_json)
             is_participating = self._is_card_participating(card, card_json)
 
-            # Clean SSID values to check for matches, stripping parenthetical security annotations (e.g. "(Open)", "(WPA2)")
-            ssid_matches = False
-            if expected_ssid and ssid:
-                # Strip parenthetical security suffix e.g. "tplink (Open)" -> "tplink"
-                clean_ssid_base = re.sub(r"\s*\([^\)]*\)", "", ssid).strip()
-                clean_ssid = clean_ssid_base.replace('"', '').strip().lower()
-                clean_expected = expected_ssid.replace('"', '').strip().lower()
-                truncated_ssid = clean_ssid.rstrip('.')
-                
-                if (clean_ssid == clean_expected or 
-                    clean_expected.startswith(clean_ssid) or 
-                    clean_ssid.startswith(clean_expected) or 
-                    clean_expected in ssid.lower() or
-                    (truncated_ssid and (truncated_ssid in clean_expected or clean_expected.startswith(truncated_ssid)))):
-                    ssid_matches = True
+            ssid_matches, detected_ssid = self._match_ssid(expected_ssid, card, card_json)
+            ssid = detected_ssid or self._get_displayed_ssid(card, card_json)
 
             reason = ""
             if not is_participating:
@@ -510,7 +577,7 @@ class ConfigurationPage(BasePage):
     ):
         """
         Complete end-to-end Configure Wi-Fi test:
-        Filter OS -> Select All -> Tools Menu -> Configure Wi-Fi Modal -> Submit -> Wait -> Validate UI
+        Filter OS -> Select All -> Tools Menu -> Configure Wi-Fi Modal -> Submit -> Dynamic Polling -> Validate UI
         """
         ssid = ssid or Config.SSID
         security = security or Config.SECURITY
@@ -541,27 +608,44 @@ class ConfigurationPage(BasePage):
         self.fill_configure_modal(ssid, security, password, upstream)
         self.click_configure()
 
-        # Step 6: Full post-provisioning wait (90s) for clients to disconnect, re-associate, and acquire DHCP IP addresses
-        self.log(f"\n[INFO] Waiting full {wait_seconds} seconds for clients to re-associate to SSID '{ssid}' ({security}) and receive IP addresses...")
-        
-        # Log countdown progress every 15 seconds during wait
-        for elapsed in range(15, wait_seconds + 1, 15):
-            time.sleep(15)
-            self.log(f"[INFO] Post-provisioning re-association wait ({elapsed}s/{wait_seconds}s)...")
-            
-        remaining = wait_seconds % 15
-        if remaining > 0:
-            time.sleep(remaining)
+        # Step 6: Dynamic polling loop up to wait_seconds
+        self.log(f"\n[INFO] Polling device association for SSID '{ssid}' ({security}) (Max Timeout: {wait_seconds}s)...")
+        start_poll = time.monotonic()
+        poll_interval = 5
+        last_log_time = 0
+        final_results = []
+        connected_devices = []
+        participating_devices = []
+        failed_devices = []
+        phantom_devices = []
 
-        self.log(f"[INFO] Mandatory {wait_seconds}s wait complete. Running device validation...")
+        while True:
+            elapsed = int(time.monotonic() - start_poll)
+            final_results = self.validate_devices(ssid)
+
+            participating_devices = [d for d in final_results if d.get("participating", True)]
+            phantom_devices = [d for d in final_results if not d.get("participating", True)]
+            connected_devices = [d for d in participating_devices if d["status"] == "Connected" and not d["reason"]]
+            failed_devices = [d for d in participating_devices if d["status"] != "Connected" or d["reason"]]
+
+            target_count = header_counts['total'] if header_counts['total'] > 0 else len(participating_devices)
+
+            # Check if all participating devices have successfully connected
+            if len(connected_devices) >= target_count and target_count > 0:
+                self.log(f"\n[PASS] All {len(connected_devices)}/{target_count} participating devices verified connected to '{ssid}' ({security}) in {elapsed}s!")
+                break
+
+            if elapsed >= wait_seconds:
+                self.log(f"\n[INFO] Maximum wait timeout reached ({wait_seconds}s). Evaluating final state...")
+                break
+
+            if elapsed - last_log_time >= 15 or elapsed == 0:
+                self.log(f"[INFO] Post-provisioning association progress: {len(connected_devices)}/{target_count} connected ({elapsed}s/{wait_seconds}s)...")
+                last_log_time = elapsed
+
+            self.page.wait_for_timeout(poll_interval * 1000)
 
         # Step 7: Final Detailed Validation Summary
-        results = self.validate_devices(ssid)
-        participating_devices = [d for d in results if d.get("participating", True)]
-        phantom_devices = [d for d in results if not d.get("participating", True)]
-        connected_devices = [d for d in participating_devices if d["status"] == "Connected" and not d["reason"]]
-        failed_devices = [d for d in participating_devices if d["status"] != "Connected" or d["reason"]]
-
         self.log(f"\n--------------------------------------------------")
         self.log(f"   VALIDATION RESULTS FOR {os_type}")
         self.log(f"--------------------------------------------------")
@@ -587,7 +671,7 @@ class ConfigurationPage(BasePage):
             md_table += f"**Header Selected Devices Count**: `Total={header_counts['total']}` (Android={header_counts['android']}, Windows={header_counts['windows']}, Linux={header_counts['linux']}, Mac={header_counts['mac']}, iOS={header_counts['ios']})\n\n"
             md_table += "| Device Name | Target SSID | Security Profile | Participation State | Displayed Status | Displayed IP | Final Result | Failure Reason |\n"
             md_table += "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
-            for dev in results:
+            for dev in final_results:
                 part_text = "Participating" if dev.get("participating", True) else "Phantom / Excluded"
                 st = "PASSED" if dev["status"] == "Connected" and not dev["reason"] else ("EXCLUDED" if not dev.get("participating", True) else "FAILED")
                 reason_text = dev["reason"] if dev["reason"] else "None"

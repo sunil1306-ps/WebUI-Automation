@@ -26,6 +26,26 @@ def load_suites_config(config_path="test_suites.yaml"):
         return yaml.safe_load(f)
 
 
+def get_keyword_filter(label: str) -> str:
+    """Builds a precise pytest -k keyword filter for security profiles and parameter labels."""
+    if not label:
+        return ""
+    lbl = str(label).strip()
+    lbl_clean = lbl.replace(" ", "_")
+    upper_val = lbl_clean.upper()
+
+    if upper_val in ["WPA2", "PSK2"]:
+        return "(WPA2 and not (WPA3 or Mixed))"
+    elif upper_val in ["WPA3", "PSK3"]:
+        return "(WPA3 and not (WPA2 or Mixed))"
+    elif upper_val in ["WPA", "PSK"]:
+        return "(WPA and not (WPA2 or WPA3))"
+    elif upper_val in ["WPA2/WPA3", "WPA2_WPA3", "WPA2/WPA3_MIXED", "WPA2_WPA3_MIXED"] or ("WPA2" in upper_val and "WPA3" in upper_val):
+        return "(WPA2 and WPA3)"
+    else:
+        return lbl_clean
+
+
 def main():
     parser = argparse.ArgumentParser(description="LANforge WebUI Automation Suite Runner")
     parser.add_argument("--suite", choices=["sanity", "regression"], required=True, help="Suite to run: sanity or regression")
@@ -57,61 +77,60 @@ def main():
         print(f"[ERROR] No tests defined for suite '{args.suite}'.")
         sys.exit(1)
 
-    # Group test items by repeat count (repeat_count -> [(node_id, keyword)])
-    batches = {}
+    # Initialize fresh allure results folder
+    import shutil
+    if os.path.exists(args.alluredir):
+        shutil.rmtree(args.alluredir, ignore_errors=True)
+    os.makedirs(args.alluredir, exist_ok=True)
 
-    for entry in test_entries:
+    total_tests = len(test_entries)
+    overall_exit_code = 0
+
+    # Execute each test entry strictly in the sequential order defined in test_suites.yaml
+    for idx, entry in enumerate(test_entries, 1):
         if isinstance(entry, str):
             node_id = entry
-            func_name = entry.split("::")[-1]
+            label = None
             rep = args.repeat or 1
-            batches.setdefault(rep, []).append((node_id, func_name))
         elif isinstance(entry, dict):
             node_id = entry.get("node_id")
             params = entry.get("params", {})
+            label = params.get("label") or params.get("security")
             rep = args.repeat or entry.get("repeat") or params.get("repeat") or 1
             rep = int(rep)
-            if node_id:
-                label = params.get("label") or params.get("security")
-                if label:
-                    k_str = str(label).replace(" ", "_").replace("/", "_")
-                    if k_str == "WPA2":
-                        k_str = "(WPA2 and not WPA3)"
-                    batches.setdefault(rep, []).append((node_id, k_str))
-                else:
-                    func_name = node_id.split("::")[-1]
-                    batches.setdefault(rep, []).append((node_id, func_name))
+        else:
+            continue
 
-    overall_exit_code = 0
-
-    for rep_count, items in batches.items():
-        nodes = list(dict.fromkeys([item[0] for item in items]))
-        keywords = list(dict.fromkeys([item[1] for item in items]))
+        if not node_id:
+            continue
 
         cmd = [
             sys.executable,
             "-m",
             "pytest",
-            *nodes,
+            node_id,
             f"--browser={args.browser}",
             f"--alluredir={args.alluredir}",
-            "--html=reports/standalone_report.html",
-            "--self-contained-html",
             "-v",
             "-s",
         ]
 
-        if rep_count > 1:
-            cmd.extend([f"--count={rep_count}"])
+        if rep > 1:
+            cmd.extend([f"--count={rep}"])
 
-        if keywords:
-            k_query = " or ".join(keywords)
-            cmd.extend(["-k", k_query])
+        if label:
+            k_filter = get_keyword_filter(label)
+            if k_filter:
+                cmd.extend(["-k", k_filter])
 
         if args.extra_args:
             cmd.extend(args.extra_args.split())
 
-        print(f"[INFO] Executing Pytest command (Repeat Count: {rep_count}x):\n{' '.join(cmd)}\n")
+        step_name = f"{node_id.split('::')[-1]} [{label}]" if label else node_id.split('::')[-1]
+        print("\n" + "-" * 80)
+        print(f"  STEP {idx}/{total_tests}: {step_name} (Repeat: {rep}x)")
+        print(f"  Command: {' '.join(cmd)}")
+        print("-" * 80 + "\n")
 
         res = subprocess.run(cmd)
         if res.returncode != 0:

@@ -7,21 +7,42 @@ sanity:
   description: "P0 Sanity Core Suite (Matches QA Automation Sheet2 CSV)"
   browser: "firefox"
   tests:
-    # Configuration (WPA2)
+    # Configuration (Open, WPA3, WPA2/WPA3, WPA2)
+    - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
+      params: { security: "Open", label: "Open" }
+    - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
+      params: { security: "WPA3", label: "WPA3" }
+    - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
+      params: { security: "WPA2/WPA3", label: "WPA2_WPA3" }
     - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
       params: { security: "WPA2", label: "WPA2" }
-      repeat: 3
 
     # Controls
     - node_id: "tests/controls/test_controls.py::TestControls::test_CT_01_screen_mirror_android"
-    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_02_remove_app_on_android"
-    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_03_install_app_on_android"
     - node_id: "tests/controls/test_controls.py::TestControls::test_CT_04_stop_app_on_android"
     - node_id: "tests/controls/test_controls.py::TestControls::test_CT_05_start_app_on_android"
-    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_06_reboot_all_devices"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_02_remove_app_on_android"
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_03_install_app_on_android"
+    - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
+      params: { security: "WPA2", label: "WPA2" }
     - node_id: "tests/controls/test_controls.py::TestControls::test_CT_07_disable_wifi_all_os_types"
     - node_id: "tests/controls/test_controls.py::TestControls::test_CT_08_enable_wifi_all_os_types"
     - node_id: "tests/controls/test_controls.py::TestControls::test_CT_09_clear_wifi_all_os_types"
+
+    # Configuration
+    - node_id: "tests/configuration/test_configuration.py::TestConfiguration::test_configure_all_devices"
+      params: { security: "WPA2", label: "WPA2" }
+      repeat: 1
+
+    # Performance Test
+    - node_id: "tests/throughput/test_throughput.py::TestThroughputPerClient::test_throughput_all_devices"
+      params: { traffic_type: "tcp", direction: "dl", load: "10", label: "TCP_DL_10Mbps" }
+    - node_id: "tests/video_streaming/test_video_streaming.py::TestVideoStreaming::test_video_streaming_android"
+      params: { media_source: "dash", label: "DASH" }
+    - node_id: "tests/mixed_traffic/test_mixed_traffic.py::TestMixedTraffic::test_mixed_traffic_all_devices"
+
+    # Reboot
+    - node_id: "tests/controls/test_controls.py::TestControls::test_CT_06_reboot_all_devices"
 
 regression:
   description: "Full P0 Regression Suite (Matches QA Automation Regression CSV)"

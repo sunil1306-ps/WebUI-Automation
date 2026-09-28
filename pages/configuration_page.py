@@ -513,9 +513,42 @@ class ConfigurationPage(BasePage):
 
         return False, detected_ssid
 
-    def validate_devices(self, expected_ssid: str) -> List[Dict[str, Any]]:
+    def _get_card_os_type(self, card, name: str) -> str:
+        """Helper to determine OS type of card (windows, linux, mac, android, ios)."""
+        img = card.locator("img.card_img")
+        if img.count() > 0:
+            src = (img.first.get_attribute("src") or "").lower()
+            if "windows" in src or "win" in src:
+                return "windows"
+            if "linux" in src or "ubuntu" in src:
+                return "linux"
+            if "apple" in src or "mac" in src:
+                return "mac"
+            if "iphone" in src or "ios" in src or "ipad" in src:
+                return "ios"
+            if "phone" in src or "android" in src:
+                return "android"
+
+        name_l = name.lower()
+        if "iphone" in name_l or "ipad" in name_l or "ios" in name_l:
+            return "ios"
+        if "win" in name_l:
+            return "windows"
+        if "linux" in name_l or "ubuntu" in name_l:
+            return "linux"
+        if "mac" in name_l or "apple" in name_l:
+            return "mac"
+
+        card_json = self._get_checkbox_json(card)
+        if card_json and card_json.get("device-type"):
+            return card_json.get("device-type").lower()
+
+        return "android"
+
+    def validate_devices(self, expected_ssid: str, target_os: str = "All Devices") -> List[Dict[str, Any]]:
         """
         Collect UI validation results for all visible device cards.
+        Filters cards strictly by target_os to prevent cross-OS phantom failure bleeding.
         Identifies active participating cards vs phantom/disabled cards using multi-field SSID fallback.
         """
         cards = self.page.locator(".phone_card")
@@ -529,16 +562,28 @@ class ConfigurationPage(BasePage):
 
             card_json = self._get_checkbox_json(card)
             name = self._get_device_name(card)
+            card_os = self._get_card_os_type(card, name)
+
+            # Strict OS filtering: Exclude cards that do not match the target OS
+            os_match = True
+            if target_os and target_os.lower() not in ["all", "all devices"]:
+                clean_target = target_os.lower().replace("iphone", "ios")
+                clean_card_os = card_os.lower().replace("iphone", "ios")
+                if clean_target not in clean_card_os and clean_card_os not in clean_target:
+                    os_match = False
+
             displayed_status = self._get_displayed_status(card, card_json)
             green_wifi = self._has_green_wifi_icon(card)
             ip = self._get_displayed_ip(card, card_json)
-            is_participating = self._is_card_participating(card, card_json)
+            is_participating = self._is_card_participating(card, card_json) and os_match
 
             ssid_matches, detected_ssid = self._match_ssid(expected_ssid, card, card_json)
             ssid = detected_ssid or self._get_displayed_ssid(card, card_json)
 
             reason = ""
-            if not is_participating:
+            if not os_match:
+                reason = f"Excluded (Card OS '{card_os}' does not match target OS '{target_os}')."
+            elif not is_participating:
                 reason = "Device is Phantom / Disabled (Select button unselectable)."
             elif displayed_status == "Down":
                 reason = "Device is Down."
@@ -559,7 +604,8 @@ class ConfigurationPage(BasePage):
                 "ssid": ssid,
                 "ip": ip,
                 "reason": reason,
-                "participating": is_participating
+                "participating": is_participating,
+                "os_type": card_os
             })
 
         return results
@@ -579,6 +625,8 @@ class ConfigurationPage(BasePage):
         Complete end-to-end Configure Wi-Fi test:
         Filter OS -> Select All -> Tools Menu -> Configure Wi-Fi Modal -> Submit -> Dynamic Polling -> Validate UI
         """
+        import pytest
+
         ssid = ssid or Config.SSID
         security = security or Config.SECURITY
         password = password or Config.WIFI_PASSWORD
@@ -592,6 +640,12 @@ class ConfigurationPage(BasePage):
         print(f"SSID        : {ssid}")
         print(f"Security    : {security}")
         print(f"Upstream IP : {upstream}")
+        print(f"Wait Timeout: {wait_seconds}s")
+
+        # Handle iOS / Non-automated OS types explicitly
+        if os_type.strip().lower() in ["ios", "iphone"]:
+            self.log(f"\n[SKIP] Automated Wi-Fi Configuration is not supported/applicable for iOS devices. Test skipped per scope.")
+            pytest.skip("Automated Wi-Fi Configuration not supported/selectable for iOS devices")
 
         # Step 1: Filter
         self.select_os_filter(os_type)
@@ -599,6 +653,21 @@ class ConfigurationPage(BasePage):
         # Step 2: Select All and parse live header counts
         self.select_all()
         header_counts = self.get_selected_device_counts()
+
+        # Target expected count matching target OS
+        target_key = os_type.strip().lower()
+        if "android" in target_key:
+            target_count = header_counts['android']
+        elif "windows" in target_key:
+            target_count = header_counts['windows']
+        elif "linux" in target_key:
+            target_count = header_counts['linux']
+        elif "mac" in target_key:
+            target_count = header_counts['mac']
+        elif "ios" in target_key or "iphone" in target_key:
+            target_count = header_counts['ios']
+        else:
+            target_count = header_counts['total']
 
         # Step 3 & 4: Open Tools Menu & Configure Wi-Fi Modal
         menu = self.open_tools_menu(os_type)
@@ -621,18 +690,18 @@ class ConfigurationPage(BasePage):
 
         while True:
             elapsed = int(time.monotonic() - start_poll)
-            final_results = self.validate_devices(ssid)
+            final_results = self.validate_devices(ssid, target_os=os_type)
 
             participating_devices = [d for d in final_results if d.get("participating", True)]
             phantom_devices = [d for d in final_results if not d.get("participating", True)]
             connected_devices = [d for d in participating_devices if d["status"] == "Connected" and not d["reason"]]
             failed_devices = [d for d in participating_devices if d["status"] != "Connected" or d["reason"]]
 
-            target_count = header_counts['total'] if header_counts['total'] > 0 else len(participating_devices)
+            expected_target = target_count if target_count > 0 else len(participating_devices)
 
             # Check if all participating devices have successfully connected
-            if len(connected_devices) >= target_count and target_count > 0:
-                self.log(f"\n[PASS] All {len(connected_devices)}/{target_count} participating devices verified connected to '{ssid}' ({security}) in {elapsed}s!")
+            if len(connected_devices) >= expected_target and expected_target > 0:
+                self.log(f"\n[PASS] All {len(connected_devices)}/{expected_target} participating devices verified connected to '{ssid}' ({security}) in {elapsed}s!")
                 break
 
             if elapsed >= wait_seconds:
@@ -640,7 +709,7 @@ class ConfigurationPage(BasePage):
                 break
 
             if elapsed - last_log_time >= 15 or elapsed == 0:
-                self.log(f"[INFO] Post-provisioning association progress: {len(connected_devices)}/{target_count} connected ({elapsed}s/{wait_seconds}s)...")
+                self.log(f"[INFO] Post-provisioning association progress: {len(connected_devices)}/{expected_target} connected ({elapsed}s/{wait_seconds}s)...")
                 last_log_time = elapsed
 
             self.page.wait_for_timeout(poll_interval * 1000)
@@ -685,7 +754,7 @@ class ConfigurationPage(BasePage):
         self.attach_test_logs("Wi-Fi Configuration Logs")
 
         # Failure assertion: Require all target participating devices to connect
-        expected_target = header_counts['total'] if header_counts['total'] > 0 else len(participating_devices)
+        expected_target = target_count if target_count > 0 else len(participating_devices)
         if expected_target > 0 and len(connected_devices) < expected_target:
             failed_names = [d['name'] for d in failed_devices]
             raise AssertionError(

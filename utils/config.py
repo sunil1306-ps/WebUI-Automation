@@ -38,9 +38,16 @@ class Config:
 
     # 5. Configuration Testcases
     conf_cfg = _yaml_data.get("configuration", {})
+    dctrl_cfg = _yaml_data.get("device_controls", {})
     UPSTREAM: str = conf_cfg.get("upstream", "")       # Upstream manager IP shown in modal
     UPSTREAM_IP: str = UPSTREAM                         # alias
-    POST_CONFIG_CONNECTION_WAIT_SEC: int = int(conf_cfg.get("post_config_connection_wait_sec", 90))
+    POST_CONFIG_CONNECTION_WAIT_SEC: int = int(
+        conf_cfg.get("post_config_connection_wait_sec") or
+        conf_cfg.get("wait_seconds") or
+        dctrl_cfg.get("connectivity_wait_sec") or
+        dctrl_cfg.get("action_timeout_sec") or
+        90
+    )
 
     SECURITY_PROFILES: dict = conf_cfg.get("security_profiles", {})
 

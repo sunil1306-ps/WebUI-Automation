@@ -49,11 +49,13 @@ class TestConfiguration:
             password = sec_data.get("password", Config.WIFI_PASSWORD)
 
         config_page = ConfigurationPage(page)
+        wait_sec = getattr(Config, "POST_CONFIG_CONNECTION_WAIT_SEC", 90)
         if os_type.strip().lower() in ["all", "all devices"]:
             config_page.apply_config_to_all(
                 ssid=ssid,
                 security=security,
                 password=password,
+                wait_seconds=wait_sec,
             )
         else:
             config_page.apply_config_to_os(
@@ -61,6 +63,7 @@ class TestConfiguration:
                 ssid=ssid,
                 security=security,
                 password=password,
+                wait_seconds=wait_sec,
             )
 
     @pytest.mark.p0
@@ -75,6 +78,7 @@ class TestConfiguration:
             ssid=sec_cfg["ssid"],
             security=sec_cfg["security"],
             password=sec_cfg["password"],
+            wait_seconds=getattr(Config, "POST_CONFIG_CONNECTION_WAIT_SEC", 90),
         )
 
     @pytest.mark.p0
@@ -89,6 +93,7 @@ class TestConfiguration:
             ssid=sec_cfg["ssid"],
             security=sec_cfg["security"],
             password=sec_cfg["password"],
+            wait_seconds=getattr(Config, "POST_CONFIG_CONNECTION_WAIT_SEC", 90),
         )
 
     @pytest.mark.p0
@@ -103,6 +108,7 @@ class TestConfiguration:
             ssid=sec_cfg["ssid"],
             security=sec_cfg["security"],
             password=sec_cfg["password"],
+            wait_seconds=getattr(Config, "POST_CONFIG_CONNECTION_WAIT_SEC", 90),
         )
 
     @pytest.mark.p0
@@ -117,6 +123,7 @@ class TestConfiguration:
             ssid=sec_cfg["ssid"],
             security=sec_cfg["security"],
             password=sec_cfg["password"],
+            wait_seconds=getattr(Config, "POST_CONFIG_CONNECTION_WAIT_SEC", 90),
         )
 
     @pytest.mark.p0
@@ -130,4 +137,5 @@ class TestConfiguration:
             ssid=sec_cfg["ssid"],
             security=sec_cfg["security"],
             password=sec_cfg["password"],
+            wait_seconds=getattr(Config, "POST_CONFIG_CONNECTION_WAIT_SEC", 90),
         )

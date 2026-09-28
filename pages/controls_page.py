@@ -339,7 +339,7 @@ class ControlsPage(BasePage):
 
         # Check target active participating devices count
         header_counts = self.get_selected_device_counts()
-        target_expected = header_counts['android'] if header_counts['android'] > 0 else (header_counts['total'] if header_counts['total'] > 0 else count)
+        target_expected = header_counts['android'] if header_counts['android'] > 0 else max(count, 1)
 
         successful_streams = [r for r in results if r[1]]
         failed_streams = [r for r in results if not r[1]]
@@ -361,9 +361,10 @@ class ControlsPage(BasePage):
 
         # Mark test as FAIL if any stream failed or less than target expected active streams are running/visible
         if failed_streams or len(successful_streams) < target_expected or not successful_streams:
+            failed_reasons = [f"{r[0]}: {r[2]}" for r in results if not r[1]]
             raise AssertionError(
-                f"Screen Mirroring FAILED! Only {len(successful_streams)}/{target_expected} streams running/visible. "
-                f"Failed device streams: {failed_streams}"
+                f"Screen Mirroring FAILED! Only {len(successful_streams)}/{target_expected} active streams running/verified. "
+                f"Failed device streams: {failed_reasons}"
             )
 
     # ── Device Connectivity Validation ───────────────────────────────────────
@@ -528,8 +529,40 @@ class ControlsPage(BasePage):
 
         start_time = time.time()
         devices = self._get_adb_devices()
+        header_counts = self.get_selected_device_counts()
+
         if not devices:
-            print("[WARNING] No ADB devices detected. Skipping detailed package validation.")
+            self.log("[WARNING] No local ADB devices detected. Validating package installation via WebUI device cards...")
+            cards = self.page.locator(".phone_card")
+            card_count = cards.count()
+            webui_verified = []
+            webui_unverified = []
+
+            for i in range(card_count):
+                card = cards.nth(i)
+                if not card.is_visible():
+                    continue
+                name = self._get_device_name(card)
+                card_os = self._get_card_os_type(card, name)
+                if card_os != "android":
+                    continue
+                card_text = (card.text_content() or "").lower()
+                card_json = self._get_checkbox_json(card)
+                is_participating = self.is_card_participating(card, card_json)
+                if not is_participating:
+                    continue
+
+                if any(kw in card_text for kw in ["app installed", "app running", "installed", package_name.lower()]):
+                    webui_verified.append(name)
+                else:
+                    webui_unverified.append(name)
+
+            if header_counts['android'] > 0 and (webui_unverified or not webui_verified):
+                self.attach_test_logs("App Installation Execution Logs")
+                raise AssertionError(
+                    f"App Package Installation verification FAILED! No local ADB devices detected and WebUI cards for package '{package_name}' unverified on: {webui_unverified or 'All Android cards'}"
+                )
+            self.log(f"[PASS] Verified package '{package_name}' installation via WebUI cards on: {webui_verified}")
             return True
 
         while True:
@@ -589,8 +622,40 @@ class ControlsPage(BasePage):
 
         start_time = time.time()
         devices = self._get_adb_devices()
+        header_counts = self.get_selected_device_counts()
+
         if not devices:
-            self.log("[WARNING] No ADB devices detected. Skipping detailed package validation.")
+            self.log("[WARNING] No local ADB devices detected. Validating package uninstallation via WebUI device cards...")
+            cards = self.page.locator(".phone_card")
+            card_count = cards.count()
+            webui_verified = []
+            webui_unverified = []
+
+            for i in range(card_count):
+                card = cards.nth(i)
+                if not card.is_visible():
+                    continue
+                name = self._get_device_name(card)
+                card_os = self._get_card_os_type(card, name)
+                if card_os != "android":
+                    continue
+                card_text = (card.text_content() or "").lower()
+                card_json = self._get_checkbox_json(card)
+                is_participating = self.is_card_participating(card, card_json)
+                if not is_participating:
+                    continue
+
+                if not any(kw in card_text for kw in ["app installed", "app running"]):
+                    webui_verified.append(name)
+                else:
+                    webui_unverified.append(name)
+
+            if header_counts['android'] > 0 and webui_unverified:
+                self.attach_test_logs("App Uninstallation Execution Logs")
+                raise AssertionError(
+                    f"App Package Uninstallation verification FAILED! WebUI cards still report active app on: {webui_unverified}"
+                )
+            self.log(f"[PASS] Verified package '{package_name}' uninstallation via WebUI cards on: {webui_verified}")
             return True
 
         while True:
@@ -1249,12 +1314,14 @@ class ControlsPage(BasePage):
 
             self.page.wait_for_timeout(3000)
 
-        tracked_list = list(rebooting_devices) if rebooting_devices else participating_devs
         if not rebooting_devices:
-            self.log("[INFO] Offline transition wait window elapsed (45s). Enforcing stabilization wait before recovery check...")
-            self.page.wait_for_timeout(20000)
-        else:
-            self.log(f"[INFO] Phase 1 complete ({len(rebooting_devices)}/{len(participating_devs)} confirmed offline).")
+            self.attach_test_logs("Reboot Execution Logs")
+            raise AssertionError(
+                f"Reboot Validation FAILED! None of the participating devices ({participating_devs}) transitioned to offline/rebooting state within Phase 1 ({phase1_timeout}s). The reboot command failed to trigger on devices."
+            )
+
+        tracked_list = list(rebooting_devices)
+        self.log(f"[INFO] Phase 1 complete ({len(rebooting_devices)}/{len(participating_devs)} confirmed offline).")
 
         # Phase 2: Poll for devices to boot back up and return online
         self.log(f"\n[INFO] Phase 2: Waiting for {len(tracked_list)} participating devices to return online (timeout={timeout_sec}s)...")
